@@ -15,12 +15,14 @@
 | 模块内部互调会不会误报？ | 不会（绝对、相对模块、相对包三种写法） | `test_intra_module_imports_are_not_drift` |
 | 基线是否零漂移？ | 是，8 条跨模块依赖全部 `matched` 且带有效证据 | `test_baseline_has_no_drift_and_every_matched_edge_has_valid_evidence` |
 
+另外 `test_fixture_runs_end_to_end` 会在进程内实际运行夹具（下单、缺货拒绝、取消、对账），证明夹具是能真实运行的代码，而不只是能被 AST 解析的文本。
+
 **范围说明**：这是在合成夹具上的机制可行性验证，不是 VISION 要求的真实仓库验收。它只说明「确定性对账能抓出漂移」这一机制成立，不说明真实项目上的维护成本可接受。
 
 ## 2. 运行
 
 ```powershell
-# 自动化测试（14 个用例）
+# 自动化测试（15 个用例）
 uv run pytest -v
 
 # 对账：默认输出 Markdown，无漂移时退出码为 0

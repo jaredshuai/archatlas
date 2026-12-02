@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import ast
 import json
+import logging
 import shutil
 import subprocess
 import sys
@@ -241,6 +242,45 @@ def test_intra_module_imports_are_not_drift(tmp_path, statement):
     assert report["undeclared_dependency"] == []
     assert report["missing_in_code"] == []
     assert {(edge["source"], edge["target"]) for edge in report["matched"]} == EXPECTED_EDGES
+
+
+# ---- 夹具自身：是能真实运行的代码，而不只是能被 AST 解析的文本 ----
+
+
+def test_fixture_runs_end_to_end(monkeypatch, caplog):
+    """跨模块调用真实发生：下单会预占库存、扣款、发通知；库存不足时拒绝下单；取消会释放库存。"""
+    monkeypatch.setattr(sys, "dont_write_bytecode", True)  # 不在夹具目录里留下 __pycache__
+    monkeypatch.syspath_prepend(str(FIXTURE))
+    from inventory.reservation import OutOfStock, StockReservation
+    from inventory.stock import StockBook
+    from orders.api import OrderApi
+    from orders.repository import OrderRepository
+    from orders.service import PlaceOrderService
+    from payments.gateway import PaymentGateway
+    from payments.reconciliation import Reconciler
+    from shared.models import Money
+
+    book = StockBook()
+    book.restock("sku-1", 4)
+    payments = PaymentGateway()
+    api = OrderApi(PlaceOrderService(OrderRepository(), StockReservation(book), payments))
+
+    with caplog.at_level(logging.INFO):
+        order_id = api.place_order("customer-1", "sku-1", 2, 1999)
+        assert Reconciler(payments).find_mismatches({order_id: Money(3998)}) == {}
+        assert book.get_or_create("sku-1").available == 2
+        with pytest.raises(OutOfStock):
+            api.place_order("customer-1", "sku-1", 100, 100)
+        api.cancel_order(order_id)
+
+    assert book.get_or_create("sku-1").available == 4
+    assert payments.charges() == {}
+    # 通知域确实收到并路由了事件：库存域的低库存告警走短信，订单域的下单与取消走邮件
+    assert [(record.name, record.getMessage()) for record in caplog.records] == [
+        ("minishop.sms", "[sms] to=ops@example.com subject=Low stock body=sku-1: only 2 left"),
+        ("minishop.email", f"[email] to=customer-1 subject=Order placed body=order {order_id}, total 39.98 USD"),
+        ("minishop.email", f"[email] to=customer-1 subject=Order cancelled body=order {order_id}"),
+    ]
 
 
 # ---- 失败路径：对账没跑完时用 1，不能和漂移的 2 混淆 ----

@@ -51,5 +51,5 @@
 | spikes/drift_checker/README.md | 现状与使用说明 | exploration | 执行者 / 运行命令、对账规则或设计边界变化时 | Spike 的运行命令、对账规则、退出码、实测输出与设计边界（静态 AST import 事实层，非运行时追踪）；含实测得到的 LikeC4 1.61.1 语法事实 |
 | examples/mini-shop/ | 验证与观察 | reference | 执行者 / 夹具模块或 import 关系变化时 | 公开合成的多模块电商夹具（5 个模块、18 个 Python 文件，可运行），作为对账基线；改动须同步 examples/mini-shop/arch/model.c4 与 tests/test_drift_checker.py |
 | examples/mini-shop/arch/model.c4 | 设计与决策 | exploration | 执行者 / 夹具结构或允许依赖变化时 | 夹具的 LikeC4 架构模型：全部自定义元素、任意嵌套；1 个全局视图 + 2 个钻取视图；已用 LikeC4 1.61.1 的 `likec4 validate` 校验通过 |
-| tests/test_drift_checker.py | 验证与观察 | current | 执行者 / 对账器行为或夹具变化时 | 仓库现有唯一的自动化测试（14 个用例）：基线一致、只改代码、只删代码、模块内不误报及失败路径；入口 `uv run pytest -v` |
+| tests/test_drift_checker.py | 验证与观察 | current | 执行者 / 对账器行为或夹具变化时 | 仓库现有唯一的自动化测试（15 个用例）：基线一致、只改代码、只删代码、模块内不误报、夹具端到端可运行及失败路径；入口 `uv run pytest -v` |
 | pyproject.toml | 现状与使用说明 | current | 维护者 / Python 版本或开发依赖变化时 | uv 项目定义（非打包项目，仅 pytest 开发依赖）与 pytest 配置；锁文件 uv.lock 随附，由 `uv run` / `uv lock` 生成，不手改 |
