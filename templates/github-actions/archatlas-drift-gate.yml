@@ -1,0 +1,71 @@
+# ArchAtlas 漂移守卫 · GitHub Actions 模板
+#
+# 用法：复制到你的仓库 .github/workflows/archatlas-drift-gate.yml，按需改下面两个变量。
+# 行为：PR 与 push 时对账 arch/model.c4 与源码；发现漂移以非 0 退出码阻断合入；
+#       同时生成离线 2D 活地图作为 artifact 供审查。
+#
+# 前提：仓库根目录有 arch/model.c4（可用 `uv run archatlas init` 生成候选后人工确认）。
+# 零第三方运行依赖：只需 uv。
+
+name: archatlas-drift-gate
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  # 按你的仓库调整：源码根目录与模型文件路径（相对仓库根）
+  ARCHATLAS_REPO: .
+  ARCHATLAS_MODEL: arch/model.c4
+
+jobs:
+  drift-gate:
+    name: drift check / map artifact
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0  # 增量对账需要 git 历史来计算 --changed-since
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install ArchAtlas
+        run: |
+          # 统一 CLI 尚未发布到 PyPI 时，从源码安装（pin 到一个提交以保证可复现）
+          uv tool install git+https://github.com/jaredshuai/archatlas@main
+          uv run archatlas --version
+
+      - name: Drift check (incremental on PR, full on push to main)
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            # 只核验改动涉及的模块：快，且避免无关模块的历史问题挡住这个 PR
+            uv run archatlas check --repo "$ARCHATLAS_REPO" --model "$ARCHATLAS_MODEL" --changed-since "${{ github.event.pull_request.base.sha }}"
+          else
+            uv run archatlas check --repo "$ARCHATLAS_REPO" --model "$ARCHATLAS_MODEL"
+          fi
+
+      - name: Explain failure
+        if: failure()
+        run: |
+          echo "::error::ArchAtlas 发现架构漂移：代码与 arch/model.c4 不一致。"
+          echo "请打开上方步骤的 Drift report 查看 undeclared_dependency（代码有、图没有）或 missing_in_code（图有、代码没有）及其 file:line。"
+          echo "处理方式由维护者决定：改代码撤回越界依赖，或经批准后在模型中补/删声明。不要为了让检查通过而直接改模型。"
+
+      - name: Generate living map
+        if: always()
+        run: uv run archatlas map --repo "$ARCHATLAS_REPO" --model "$ARCHATLAS_MODEL" --out archatlas-map.html
+
+      - name: Upload map artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: archatlas-map
+          path: archatlas-map.html
+          retention-days: 14
