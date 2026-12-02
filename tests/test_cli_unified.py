@@ -1,6 +1,6 @@
 """统一 CLI（``uv run archatlas``）的端到端测试。
 
-通过子进程真实调用可执行入口，覆盖 --help / --version 与 5 个子命令的退出码；
+通过子进程真实调用可执行入口，覆盖 --help / --version 与 6 个子命令的退出码；
 并验证 ``python -m spikes.*`` 兼容入口与统一 CLI 结论一致。
 """
 from __future__ import annotations
@@ -30,11 +30,11 @@ def archatlas(*args: str, stdin: str | None = None) -> subprocess.CompletedProce
 # ---- 顶层 ----
 
 
-def test_help_lists_all_five_subcommands():
+def test_help_lists_all_six_subcommands():
     process = archatlas("--help")
 
     assert process.returncode == 0
-    for command in ("check", "map", "migrate", "mcp", "benchmark"):
+    for command in ("check", "init", "map", "migrate", "mcp", "benchmark"):
         assert command in process.stdout
 
 
@@ -112,6 +112,25 @@ def test_check_markdown_is_default_and_changed_files_selects_scope(tmp_path):
     report = json.loads(process.stdout)
     assert report["scope"] == "incremental"
     assert report["checked_modules"] == ["shared"]
+
+
+# ---- init ----
+
+
+def test_init_generates_candidate_draft_through_unified_cli(tmp_path):
+    repo = tmp_path / "mini-shop"
+    shutil.copytree(FIXTURE, repo, ignore=shutil.ignore_patterns("arch", "__pycache__"))
+    out = repo / "arch" / "model.c4"
+    report = tmp_path / "candidate.json"
+
+    process = archatlas("init", "--repo", str(repo), "--out", str(out), "--report", str(report))
+
+    assert process.returncode == 0, process.stderr
+    assert "self_check=no drift" in process.stdout
+    assert "STATUS: CANDIDATE" in out.read_text(encoding="utf-8")
+    candidate = json.loads(report.read_text(encoding="utf-8"))
+    assert candidate["status"] == "candidate"
+    assert candidate["requires_human_confirmation"] is True
 
 
 # ---- map ----

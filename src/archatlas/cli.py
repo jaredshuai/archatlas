@@ -43,6 +43,13 @@ def build_parser() -> argparse.ArgumentParser:
     changes.add_argument("--changed-since", help="只核验相对此 git 引用有变更的文件所在模块")
     changes.add_argument("--changed-files", nargs="+", metavar="FILE", help="只核验这些变更文件所在模块")
 
+    init = subcommands.add_parser("init", help="从源码 import 事实生成 candidate LikeC4 草稿（需人工确认）")
+    init.add_argument("--repo", required=True, help="源码根目录；一级目录即候选模块")
+    init.add_argument("--out", required=True, help="输出的 .c4 路径；默认不覆盖已有文件")
+    init.add_argument("--report", help="可选：输出伴随的 candidate.json 候选清单")
+    init.add_argument("--force", action="store_true", help="允许覆盖已存在的 --out 文件")
+    init.add_argument("--app-name", default="application", help="LikeC4 中 application 元素的名称")
+
     map_ = subcommands.add_parser("map", help="生成离线单文件 2D 交互活地图")
     map_.add_argument("--repo", required=True, help="源码根目录")
     map_.add_argument("--model", required=True, help="LikeC4 模型文件（.c4）")
@@ -82,6 +89,17 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.changed_files:
             argv_ += ["--changed-files", *args.changed_files]
         return check_main(argv_)
+    if args.command == "init":
+        from archatlas.init_gen.cli import main as init_main
+
+        argv_ = ["--repo", args.repo, "--out", args.out]
+        if args.report:
+            argv_ += ["--report", args.report]
+        if args.force:
+            argv_.append("--force")
+        if args.app_name:
+            argv_ += ["--app-name", args.app_name]
+        return init_main(argv_)
     if args.command == "map":
         from archatlas.map_viewer.cli import main as map_main
 
