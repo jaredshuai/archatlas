@@ -1,6 +1,6 @@
 """observed 层：静态提取源码中真实存在的跨模块依赖。
 
-- Python 用标准库 ``ast``；TS/JS 用词法级扫描（见 js_imports.py）；
+- Python 用标准库 ``ast``；TS/JS 与 Java 用词法级扫描（见 js_imports.py / java_imports.py）；
 - 模块 = ``--repo`` 下的一级目录，例如 ``orders/service.py`` 属于 ``orders``；
 - 依赖的双方属于**不同**一级目录，才算一条跨模块依赖；模块内部互调不记录；
 - 每条依赖都带 ``file:line`` 证据，指向 import 语句所在行。
@@ -15,6 +15,7 @@ from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
+from .java_imports import JAVA_SOURCE_SUFFIXES, extract_java_imports, resolve_java_import
 from .js_imports import (
     JS_SOURCE_SUFFIXES,
     SourceError,
@@ -22,7 +23,7 @@ from .js_imports import (
     resolve_js_specifier,
 )
 
-SOURCE_SUFFIXES = (".py",) + JS_SOURCE_SUFFIXES
+SOURCE_SUFFIXES = (".py",) + JS_SOURCE_SUFFIXES + JAVA_SOURCE_SUFFIXES
 
 # 扫描时跳过的目录：不是源码，或由工具生成
 SKIP_DIRS = frozenset(
@@ -36,8 +37,8 @@ class ImportEvidence:
 
     file: str  # 相对 repo 根目录的路径，统一用正斜杠
     line: int  # import 语句所在行（1-based）
-    statement: str  # Python 为 ast.unparse 的还原文本；TS/JS 为原文切片（连续空白折叠）
-    imported: str  # 解析到的内部模块：Python 为点分名（payments.gateway），TS/JS 为仓库内路径（payments/gateway）
+    statement: str  # Python 为 ast.unparse 的还原文本；TS/JS 与 Java 为原文切片（连续空白折叠）
+    imported: str  # 解析到的内部模块：Python/Java 为点分名（payments.gateway），TS/JS 为仓库内路径（payments/gateway）
 
 
 @dataclass(frozen=True)
@@ -97,10 +98,15 @@ def extract_observed(
             continue
         if path.suffix == ".py":
             dependencies = _python_dependencies(path, _package_name(relative), known)
+        elif path.suffix == ".java":
+            dependencies = _java_dependencies(path, relative.as_posix(), top_dirs)
         else:
             dependencies = _js_dependencies(path, relative.as_posix(), top_dirs)
         for line, statement, imported in dependencies:
-            target_module = imported.split(".", 1)[0] if path.suffix == ".py" else imported.split("/", 1)[0]
+            if path.suffix in JS_SOURCE_SUFFIXES:
+                target_module = imported.split("/", 1)[0]
+            else:
+                target_module = imported.split(".", 1)[0]
             if target_module != source_module:
                 evidence = ImportEvidence(relative.as_posix(), line, statement, imported)
                 edges.setdefault((source_module, target_module), set()).add(evidence)
@@ -185,5 +191,20 @@ def _js_dependencies(path: Path, importer: str, top_dirs: Collection[str]) -> It
         raise SourceError(f"{importer}: 不是合法的 UTF-8 文本") from exc
     for statement in extract_js_imports(text, importer):
         target = resolve_js_specifier(statement.specifier, importer, top_dirs)
+        if target is not None:
+            yield statement.line, statement.statement, target
+
+
+# ---- Java ----
+
+
+def _java_dependencies(path: Path, importer: str, top_dirs: Collection[str]) -> Iterator[tuple[int, str, str]]:
+    """产出 (行号, 语句原文切片, 一级模块名)。"""
+    try:
+        text = path.read_bytes().decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise SourceError(f"{importer}: 不是合法的 UTF-8 文本") from exc
+    for statement in extract_java_imports(text, importer):
+        target = resolve_java_import(statement.imported, top_dirs)
         if target is not None:
             yield statement.line, statement.statement, target

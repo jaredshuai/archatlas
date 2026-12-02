@@ -37,6 +37,7 @@ jobs:
         run: |
           uv run python -m spikes.drift_checker --repo examples/mini-shop --model examples/mini-shop/arch/model.c4
           uv run python -m spikes.drift_checker --repo examples/mini-web --model examples/mini-web/arch/model.c4
+          uv run python -m spikes.drift_checker --repo examples/mini-billing --model examples/mini-billing/arch/model.c4
 
       - name: Public leak guard
         run: uv run python scripts/check_public_leaks.py

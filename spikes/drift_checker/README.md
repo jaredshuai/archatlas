@@ -6,16 +6,16 @@
 ## 1. 这个 Spike 验证什么
 
 路线 B 的关键门槛是 [VISION §4.4](../../docs/VISION.md#44-gono-go-验收问题清单) 的 **Q5**：故意只改代码、不改地图时，系统能否提示 `Architecture Drift`。
-本 Spike 用两份公开合成夹具回答它：Python 的 `examples/mini-shop/` 与 TypeScript 的 `examples/mini-web/`。
+本 Spike 用三份公开合成夹具回答它：Python 的 `examples/mini-shop/`、TypeScript 的 `examples/mini-web/` 与 Java 的 `examples/mini-billing/`。
 
 | 问题 | 结论 | 用例所在 |
 |---|---|---|
 | 只改代码不改图，能否抓出？ | 能，并指向新增代码的精确文件与行号 | [tests/test_drift_checker.py](../../tests/test_drift_checker.py) |
 | 只删代码不改图，能否抓出？ | 能，并指出模型里过时声明的行号 | 同上 |
 | 模块内部互调会不会误报？ | 不会 | 同上 |
-| 基线是否零漂移？ | 是：Python 8 条、TS 5 条跨模块依赖全部 `matched` 且带有效证据 | 同上、[tests/test_js_imports.py](../../tests/test_js_imports.py) |
-| 注释或字符串里写假的 import 会不会误报？ | 不会（行注释、块注释、单双引号字符串、模板字面量、正则字面量） | `test_js_imports.py`、[tests/test_mutations.py](../../tests/test_mutations.py) |
-| 大仓不想每次全量重扫，增量对账与全量结论一致吗？ | 一致；前提不成立时自动退回全量并写明原因 | `test_mutations.py` |
+| 基线是否零漂移？ | 是：Python 8 条、TS 5 条、Java 5 条跨模块依赖全部 `matched` 且带有效证据 | 同上、[tests/test_js_imports.py](../../tests/test_js_imports.py)、[tests/test_java_imports.py](../../tests/test_java_imports.py) |
+| 注释或字符串里写假的 import 会不会误报？ | 不会（行注释、块注释、单双引号字符串、模板字面量、正则字面量、Java 文本块） | `test_js_imports.py`、`test_java_imports.py`、[tests/test_mutations.py](../../tests/test_mutations.py) |
+| 大仓不想每次全量重扫，增量对账与全量结论一致吗？ | 一致；前提不成立时自动退回全量并写明原因 | `test_mutations.py`（三语言参数化） |
 | 真实演进场景下有没有假绿？ | 受控的 11 类变更里没有，包括重命名、跨模块移动、未跟踪的新文件、整目录删除 | 同上 |
 
 **范围说明**：这是在合成夹具上的机制可行性验证，不是 VISION 要求的真实仓库验收。它只说明「确定性对账能抓出漂移」这一机制成立，不说明真实项目上的维护成本可接受。
@@ -23,12 +23,13 @@
 ## 2. 运行
 
 ```powershell
-# 自动化测试（121 个用例）
+# 自动化测试（198 个用例）
 uv run pytest -v
 
 # 全量对账，默认输出 Markdown，无漂移时退出码为 0
 uv run python -m spikes.drift_checker --repo examples/mini-shop --model examples/mini-shop/arch/model.c4
 uv run python -m spikes.drift_checker --repo examples/mini-web --model examples/mini-web/arch/model.c4
+uv run python -m spikes.drift_checker --repo examples/mini-billing --model examples/mini-billing/arch/model.c4
 
 # 增量对账：只核验相对某个 git 引用有变更的文件所在模块
 uv run python -m spikes.drift_checker --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --changed-since HEAD
@@ -42,6 +43,7 @@ uv run python -m spikes.drift_checker --repo examples/mini-web --model examples/
 # 用真实 LikeC4 解析器校验模型（需要 Node.js；不在仓库内产生文件）
 npx likec4 validate examples/mini-shop/arch
 npx likec4 validate examples/mini-web/arch
+npx likec4 validate examples/mini-billing/arch
 ```
 
 ## 3. 对账规则
@@ -65,7 +67,17 @@ npx likec4 validate examples/mini-web/arch
 - `statement` 是语句的原文切片（到说明符为止，连续空白折叠为单个空格），`line` 是语句关键字所在行。
 - 字符串、块注释或模板字面量未闭合时直接报错（退出码 `1`）：此时扫描已经失步，结果不可信。
 
-两种语言共用的规则：
+**Java**（[java_imports.py](java_imports.py)）：词法级扫描 `.java`，不是解析器。
+先把行注释、块注释、字符串字面量、文本块（三个双引号包围的多行字符串）与字符字面量抹成空白（保留换行与位置），再在剩下的代码上识别声明。
+
+- 能识别 `import a.b.C;`、`import static a.b.C.m;`、`import a.b.*;`、`import static a.b.C.*;`，以及 `package a.b.c;` 声明。
+- 模块映射只看 import 目标的**首段**：`billing.CalcService` 与 `billing.internal.Helper` 都归 `billing`，`billing.*` 也归 `billing`。首段不是 `--repo` 下的一级源码目录时视为外部包——`java.*`、`javax.*`、`jakarta.*` 与三方包因此自然排除，不需要维护排除清单。
+- 项目内部包名必须以一级目录名开头（夹具用 `package billing;` 而非 `com.example.billing`），这是与 Python / TS 夹具一致的约定；采用公司域名为前缀的真实仓库需要另行映射，本 Spike 未处理。
+- `statement` 是声明原文（连续空白折叠为单个空格），`line` 是 `import` 关键字所在行。
+- 注释、字符串、文本块或字符字面量未闭合时直接报错（退出码 `1`）。
+- 已知盲点：**只看 import 声明**。代码里用全限定名引用（`invoice.Invoice x = ...`）而不 import 时观测不到；通过反射、SPI、依赖注入发生的依赖同样不可见。
+
+三种语言共用的规则：
 
 - 模块 = `--repo` 的一级目录。依赖的双方属于**不同**一级目录，才算一条跨模块依赖；模块内部互调不记录。
 - 每条依赖都带 `file:line` 证据。
@@ -183,7 +195,7 @@ npx likec4 validate examples/mini-web/arch
 - `fallback_reason`：请求了增量却退回全量的原因，多个原因用 `; ` 连接；
 - 边的 `source` / `target`：来源模块、目标模块（一级目录名）；
 - `declared[]`：`source`、`target` 为元素全限定名，`line` 为关系在模型中的行号；
-- `observed[]`：`file`、`line`、`statement`、`imported`（Python 为点分模块名，TS/JS 为仓库内路径）；
+- `observed[]`：`file`、`line`、`statement`、`imported`（Python / Java 为点分模块名，TS/JS 为仓库内路径）；
 - `not_reconciled[]`：`source`、`target`、`line`、`reason`（`intra-module` 或 `endpoint not bound to a module`）。
 
 ## 6. 实测输出
