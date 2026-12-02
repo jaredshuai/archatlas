@@ -100,7 +100,7 @@ def extract_observed(
         else:
             dependencies = _js_dependencies(path, relative.as_posix(), top_dirs)
         for line, statement, imported in dependencies:
-            target_module = imported.split(".", 1)[0].split("/", 1)[0]
+            target_module = imported.split(".", 1)[0] if path.suffix == ".py" else imported.split("/", 1)[0]
             if target_module != source_module:
                 evidence = ImportEvidence(relative.as_posix(), line, statement, imported)
                 edges.setdefault((source_module, target_module), set()).add(evidence)

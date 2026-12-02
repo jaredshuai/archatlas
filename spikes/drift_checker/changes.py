@@ -3,11 +3,12 @@
 增量模式只重算变更文件所在模块的出边。它与全量保持一致的前提是「其他模块的解析结果没有变」，
 而一个模块的出边只会因自己文件的内容而变，除非：
 
-1. 模型文件变了：declared 一侧整体失效；
-2. 模块清单翻了：某个一级目录从没有源码变成有源码（或反过来），
-   其他模块里指向它的 import 会从「外部包」变成「内部依赖」，或反之。
+1. 模型文件变了：declared 一侧整体失效（或模型在 ``--repo`` 之外，无法从 git 变更集跟踪）；
+2. 模块清单翻了：某个一级目录从没有源码变成有源码（或反过来），或者 Python
+   命名空间包（无顶层 ``__init__.py``）增删了 ``.py`` 文件、顶层 ``__init__.py``
+   发生增删，其他模块里指向它的 import 会从「外部包」变成「内部依赖」，或反之。
 
-遇到这两种情况就退回全量，并把原因写进报告。
+遇到这些情况就退回全量，并把原因写进报告。
 """
 from __future__ import annotations
 
@@ -91,6 +92,10 @@ def plan_scope(
             affected.add(top)  # 新增的文件要算出它的出边；删除的文件可能带走出边
         if item.status == "M":
             continue
+        if top and item.path.endswith(".py") and (
+            item.path == f"{top}/__init__.py" or not (root / top / "__init__.py").is_file()
+        ):
+            reasons.add(INVENTORY_CHANGED)
         if item.status == "D":
             # 根目录下的散文件每个都是一个模块名；一级目录则是源码被删光才算翻转
             if not top or inventory.get(top, 0) == 0:

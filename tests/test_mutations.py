@@ -137,10 +137,20 @@ BOTH = [pytest.param(PYTHON, id="python"), pytest.param(TYPESCRIPT, id="typescri
 class Sandbox:
     """一个以夹具内容为基线的临时 git 仓库。"""
 
-    def __init__(self, root: Path, scenario: Scenario, with_git: bool = True) -> None:
+    def __init__(
+        self,
+        root: Path,
+        scenario: Scenario | None = None,
+        with_git: bool = True,
+        files: dict[str, str] | None = None,
+    ) -> None:
         self.root = root
         self.scenario = scenario
-        shutil.copytree(EXAMPLES / scenario.name, root, ignore=shutil.ignore_patterns("__pycache__"))
+        if scenario is not None:
+            shutil.copytree(EXAMPLES / scenario.name, root, ignore=shutil.ignore_patterns("__pycache__"))
+        if files is not None:
+            for relative, text in files.items():
+                self.write(relative, text)
         if with_git:
             self.git("init", "-q")
             self.git("config", "core.autocrlf", "false")
@@ -574,3 +584,89 @@ def test_changed_since_outside_a_git_repository_exits_with_error(tmp_path):
 
     assert code == 1
     assert "git" in report["stderr"]
+
+
+# ---- Python 命名空间包（无顶层 __init__.py）增量回退 ----
+
+NAMESPACE_MODEL = """\
+specification {
+  element module
+}
+model {
+  module orders {
+    link ../orders
+  }
+  module payments {
+    link ../payments
+  }
+  orders -> payments 'pays'
+}
+"""
+
+
+def test_deleting_file_from_python_namespace_package_falls_back_to_full(tmp_path):
+    """命名空间包（无 __init__.py）删掉一个 .py 文件但目录内还有其他源码时，必须退回全量。"""
+    box = Sandbox(
+        tmp_path / "repo",
+        files={
+            "arch/model.c4": NAMESPACE_MODEL,
+            "orders/service.py": "from payments.pay import charge\n",
+            "payments/pay.py": "def charge() -> None:\n    pass\n",
+            "payments/other.py": "def other() -> None:\n    pass\n",
+        },
+    )
+    box.git("rm", "-q", "payments/pay.py")
+
+    full_code, full = box.full()
+    incremental_code, incremental = box.since()
+
+    assert (full_code, incremental_code) == (2, 2)
+    assert incremental["scope"] == "full"
+    assert incremental["fallback_reason"] == "module inventory changed"
+    assert only_drift(incremental) == ("missing_in_code", ("orders", "payments"))
+    assert only_drift(full) == ("missing_in_code", ("orders", "payments"))
+    assert incremental["missing_in_code"] == full["missing_in_code"]
+
+
+def test_adding_file_to_python_namespace_package_falls_back_to_full(tmp_path):
+    """命名空间包新增 .py 文件时，其他模块里原本未知的 import 会变成内部依赖，必须退回全量。"""
+    model_without_edge = NAMESPACE_MODEL.replace("  orders -> payments 'pays'\n", "")
+    box = Sandbox(
+        tmp_path / "repo",
+        files={
+            "arch/model.c4": model_without_edge,
+            "orders/service.py": "from payments.extra import run\n",
+            "payments/other.py": "def other() -> None:\n    pass\n",
+        },
+    )
+    box.write("payments/extra.py", "def run() -> None:\n    pass\n")
+
+    code, report = box.since()
+
+    assert code == 2
+    assert report["scope"] == "full"
+    assert report["fallback_reason"] == "module inventory changed"
+    assert only_drift(report) == ("undeclared_dependency", ("orders", "payments"))
+
+
+@pytest.mark.parametrize("action", ["delete", "add"])
+def test_toggling_top_level_init_py_falls_back_to_full(tmp_path, action):
+    """顶层 __init__.py 的新增或删除会改变命名空间包身份，必须退回全量。"""
+    files = {
+        "arch/model.c4": NAMESPACE_MODEL,
+        "orders/service.py": "from payments.pay import charge\n",
+        "payments/pay.py": "def charge() -> None:\n    pass\n",
+    }
+    if action == "delete":
+        files["payments/__init__.py"] = ""
+    box = Sandbox(tmp_path / "repo", files=files)
+    if action == "delete":
+        box.git("rm", "-q", "payments/__init__.py")
+    else:
+        box.write("payments/__init__.py", "")
+
+    code, report = box.since()
+
+    assert code == 0
+    assert report["scope"] == "full"
+    assert report["fallback_reason"] == "module inventory changed"

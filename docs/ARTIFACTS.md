@@ -54,7 +54,7 @@
 | examples/mini-web/ | 验证与观察 | reference | 执行者 / 夹具模块或 import 关系变化时 | 公开合成的 TypeScript 多模块夹具（4 个模块、15 个 .ts 文件），作为 TS 对账基线；改动须同步 examples/mini-web/arch/model.c4、tests/test_js_imports.py 与 tests/test_mutations.py |
 | examples/mini-web/arch/model.c4 | 设计与决策 | exploration | 执行者 / 夹具结构或允许依赖变化时 | 夹具的 LikeC4 架构模型：全部自定义元素；1 个全局视图 + 2 个钻取视图；已用 LikeC4 1.61.1 的 `likec4 validate` 校验通过 |
 | tests/test_drift_checker.py | 验证与观察 | current | 执行者 / 对账器行为或 mini-shop 夹具变化时 | drift_checker 的基础测试（15 个用例）：Python 基线一致、只改代码、只删代码、模块内不误报、夹具端到端可运行及失败路径 |
-| tests/test_js_imports.py | 验证与观察 | current | 执行者 / TS/JS 提取器或 mini-web 夹具变化时 | TS/JS 依赖提取的单元测试（69 个用例）：语句写法、假阳性过滤、说明符解析、失步报错与 mini-web 基线 |
-| tests/test_mutations.py | 验证与观察 | current | 执行者 / 对账规则、增量语义或任一夹具变化时 | 临时 git 仓库里的受控变更测试（27 个用例）：11 类演进场景在 Python 与 TS 夹具上各验证一遍，全量与增量结论一致、无假绿；含「删除整个模块不得假绿」的回归用例 |
+| tests/test_js_imports.py | 验证与观察 | current | 执行者 / TS/JS 提取器或 mini-web 夹具变化时 | TS/JS 依赖提取的单元测试（75 个用例）：语句写法、假阳性过滤、说明符解析、失步报错与 mini-web 基线 |
+| tests/test_mutations.py | 验证与观察 | current | 执行者 / 对账规则、增量语义或任一夹具变化时 | 临时 git 仓库里的受控变更测试（31 个用例）：11 类演进场景在 Python 与 TS 夹具上各验证一遍，全量与增量结论一致、无假绿；含「删除整个模块不得假绿」与 Python 命名空间包增量回退的回归用例 |
 | pyproject.toml | 现状与使用说明 | current | 维护者 / Python 版本或开发依赖变化时 | uv 项目定义（非打包项目，仅 pytest 开发依赖）与 pytest 配置；锁文件 uv.lock 随附，由 `uv run` / `uv lock` 生成，不手改 |
 | docs/adr/0001-evidence-layers-and-mvp-boundary.md | 设计与决策 | current | 规划者与维护者 / 证据分层、非目标或首阶段验证路线变更时 | ADR-0001：正式固化证据四层与红线、合法不确定态、非目标（不做 3D/不锁死固定层级/不做看板）与路线 B 优先及 Q5 反向漂移验证门槛；与 GLOSSARY.md、docs/VISION.md 对齐 |

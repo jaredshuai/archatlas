@@ -23,7 +23,7 @@
 ## 2. 运行
 
 ```powershell
-# 自动化测试（111 个用例）
+# 自动化测试（121 个用例）
 uv run pytest -v
 
 # 全量对账，默认输出 Markdown，无漂移时退出码为 0
@@ -92,17 +92,18 @@ npx likec4 validate examples/mini-web/arch
 - **全量**：比较所有模块的出边，`scope` 为 `full`。
 - **增量**（`--changed-since <git-ref>` 或 `--changed-files <path ...>`）：只重新计算变更文件所在模块的出边，并与这些模块的 declared 出边对账，`scope` 为 `incremental`。其余模块列入 `skipped_modules`：它们的声明边既不算 `matched`，也**绝不**算 `missing_in_code`。
 
-增量模式成立的前提是「其他模块的解析结果没有变」。一个模块的出边只会因自己文件的内容而变，除非下面两种情况之一发生；此时自动退回全量，并在 `fallback_reason` 里写明原因：
+增量模式成立的前提是「其他模块的解析结果没有变」。一个模块的出边只会因自己文件的内容而变，除非下面三种情况之一发生；此时自动退回全量，并在 `fallback_reason` 里写明原因：
 
 | 退回原因 | 为什么必须退回 |
 |---|---|
 | `model changed` | 模型文件在变更集里，declared 一侧整体失效 |
-| `module inventory changed` | 某个一级目录从没有源码变成有源码（或反过来）：其他模块里指向它的 import 会从「外部包」变成「内部依赖」，或反之 |
+| `model is outside --repo, so its changes cannot be tracked` | 模型文件不在 `--repo` 内，无法通过 git 变更集跟踪它是否修改 |
+| `module inventory changed` | 某个一级目录从没有源码变成有源码（或反过来），或者 Python 命名空间包（无顶层 `__init__.py`）增删了 `.py` 文件、顶层 `__init__.py` 发生增删：其他模块里指向它的 import 会从「外部包」变成「内部依赖」，或反之 |
 
 变更集的定义：
 
 - `--changed-since` 取 `git diff --name-status --no-renames` 相对给定引用的变更（已暂存、未暂存都算），**再加上未跟踪的新文件**（遵守 `.gitignore`）。`git diff` 看不到从未 `add` 过的文件，而一个新文件里的越界 import 恰恰最需要抓到。重命名按「删除 + 新增」列出，两头都会重算。
-- `--changed-files` 把传入的路径按进程当前目录解析：仍存在的按修改处理，已不存在的按删除处理。调用方应只传「内容发生修改的既存文件」；要表达新增文件请用 `--changed-since`。
+- `--changed-files` 把传入的路径按进程当前目录解析：仍存在的按修改处理，已不存在的按删除处理。调用方可传入「内容发生修改的既存文件」或「已被删除的文件路径」；要表达新增文件请用 `--changed-since`。
 
 **增量模式的「无漂移」只对 `checked_modules` 成立。** 别的模块里早已存在的漂移不会出现在报告里，看报告时要同时看 `skipped_modules`。
 
@@ -370,5 +371,5 @@ ADR-0001 把「首版不自研编译器、LSP、跨语言解析器」列为非�
 | [../../examples/mini-shop/](../../examples/mini-shop/) | Python 合成夹具：5 个模块、18 个可运行的文件；[arch/model.c4](../../examples/mini-shop/arch/model.c4) 为其架构模型 |
 | [../../examples/mini-web/](../../examples/mini-web/) | TypeScript 合成夹具：4 个模块、15 个 `.ts` 文件；[arch/model.c4](../../examples/mini-web/arch/model.c4) 为其架构模型 |
 | [../../tests/test_drift_checker.py](../../tests/test_drift_checker.py) | Python 夹具的基础用例（15 个） |
-| [../../tests/test_js_imports.py](../../tests/test_js_imports.py) | TS/JS 提取器的单元测试与 TS 夹具基线（69 个） |
-| [../../tests/test_mutations.py](../../tests/test_mutations.py) | 临时 git 仓库里的受控变更测试，Python 与 TS 各一遍（27 个） |
+| [../../tests/test_js_imports.py](../../tests/test_js_imports.py) | TS/JS 提取器的单元测试与 TS 夹具基线（75 个） |
+| [../../tests/test_mutations.py](../../tests/test_mutations.py) | 临时 git 仓库里的受控变更测试，Python 与 TS 各一遍（31 个） |

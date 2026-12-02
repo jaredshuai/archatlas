@@ -304,3 +304,41 @@ def test_typescript_fixture_baseline_has_no_drift_with_valid_evidence():
             line = (fixture / evidence["file"]).read_text(encoding="utf-8").splitlines()[evidence["line"] - 1]
             assert evidence["statement"].startswith(line.strip()) or evidence["statement"] in line
             assert evidence["imported"].split("/", 1)[0] == edge["target"]
+
+
+def test_spaced_division_does_not_swallow_same_line_import_or_comment():
+    assert imports_of("const x = a / b; import('../shared/money'); const y = c / d;") == [
+        (1, "import('../shared/money'")
+    ]
+    assert imports_of("const x = a / b; // import { m } from '../shared/money'") == []
+
+
+def test_spaced_keyword_before_regex_is_still_treated_as_regex():
+    assert imports_of(r"return /import '..\/shared\/money'/;") == []
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import $ from '../shared/money';",
+        "import { $foo } from '../shared/money';",
+    ],
+)
+def test_dollar_prefixed_identifiers_are_extracted(source):
+    assert imports_of(source) == [(1, source[:-1])]
+
+
+def test_crlf_string_continuation_does_not_break_following_import():
+    source = "const s = 'hello \\\r\nworld';\r\n" + MONEY_IMPORT + ";\r\n"
+    assert imports_of(source) == [(3, MONEY_IMPORT)]
+
+
+def test_dotted_js_top_level_directory_keeps_full_module_name(tmp_path):
+    edges = scan(
+        tmp_path,
+        {
+            "checkout/app.ts": "import { routes } from '../api.v1/routes';\n",
+            "api.v1/routes.ts": "export const routes = [];\n",
+        },
+    )
+    assert edges == {("checkout", "api.v1"): [("checkout/app.ts", 1, "import { routes } from '../api.v1/routes'")]}

@@ -44,7 +44,7 @@ _REGEX_KEYWORDS = frozenset(
     ]
 )
 _IDENTIFIER_CHAR = re.compile(r"[\w$]")
-_IDENTIFIER = re.compile(r"(?:[^\W\d]|$)[\w$]*")
+_IDENTIFIER = re.compile(r"(?:[^\W\d]|[$])[\w$]*")
 _KEYWORD = re.compile(r"(?<![A-Za-z0-9_$.])(import|export)\b")
 _REQUIRE = re.compile(r"(?<![A-Za-z0-9_$.])require\s*(?:\.\s*resolve\s*)?\(")
 
@@ -166,6 +166,9 @@ def _blank(text: str, where: str) -> tuple[str, list[tuple[int, int]]]:
                 prev_kind, prev_text = "str", ""  # 正则字面量之后的 / 一定是除号
                 continue
         out[index] = char
+        if char.isspace():
+            index += 1
+            continue
         if _IDENTIFIER_CHAR.match(char):
             contiguous = prev_kind == "id" and prev_end == index
             prev_kind, prev_text = "id", (prev_text if contiguous else "") + char
@@ -222,7 +225,7 @@ def _end_of_string(text: str, index: int, where: str) -> int:
     while position < len(text):
         char = text[position]
         if char == "\\":
-            position += 2
+            position += 3 if text.startswith("\r\n", position + 1) else 2
             continue
         if char == quote:
             return position + 1
