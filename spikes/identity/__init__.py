@@ -1,1 +1,2 @@
-"""身份连续性与迁移提案引擎：``uv run python -m spikes.identity``。说明见同目录 README.md。"""
+"""向后兼容层：实现已迁入 ``archatlas.identity``。"""
+from archatlas.identity import *  # noqa: F401,F403

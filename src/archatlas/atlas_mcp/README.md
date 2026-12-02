@@ -1,9 +1,9 @@
 # atlas_mcp：最小只读 Atlas MCP Server（Spike）
 
-> 状态：`exploration`（登记于 [docs/ARTIFACTS.md](../../docs/ARTIFACTS.md) §3）。一次性验证代码，不是实现基准。
-> 术语按 [GLOSSARY.md](../../GLOSSARY.md)：`observed`、`declared`、`Architecture Drift`。
+> 状态：`exploration`（登记于 [docs/ARTIFACTS.md](../../../docs/ARTIFACTS.md) §3）。一次性验证代码，不是实现基准。
+> 术语按 [GLOSSARY.md](../../../GLOSSARY.md)：`observed`、`declared`、`Architecture Drift`。
 
-把 [spikes/drift_checker](../drift_checker/README.md) 的确定性对账引擎封装成标准 MCP（Model Context Protocol，stdio JSON-RPC 2.0）**只读**工具，让 AI Agent 能直接查询架构总览、单模块上下文与实时漂移报告。目的是为 VISION §4.4 的 Agent A/B 对照实验（有图 vs 无图完成"找入口、查影响范围、解释模块关系"任务）准备查询接口。
+把 [archatlas/drift_checker](../drift_checker/README.md) 的确定性对账引擎封装成标准 MCP（Model Context Protocol，stdio JSON-RPC 2.0）**只读**工具，让 AI Agent 能直接查询架构总览、单模块上下文与实时漂移报告。目的是为 VISION §4.4 的 Agent A/B 对照实验（有图 vs 无图完成"找入口、查影响范围、解释模块关系"任务）准备查询接口。
 
 **只读保证**：三个工具只读取源码文本与模型文件做 AST 解析，不导入、不执行被扫描的代码，不写入、不修改任何文件。`tests/test_atlas_mcp.py::test_tools_never_modify_inputs` 固化了这一保证。
 
@@ -159,4 +159,4 @@ uv run python -m spikes.atlas_mcp
 |---|---|
 | [__main__.py](__main__.py) | 入口与 stdio 分帧（按字节处理 `Content-Length`） |
 | [server.py](server.py) | 消息分发、工具 schema 与三个工具的实现 |
-| [../../tests/test_atlas_mcp.py](../../tests/test_atlas_mcp.py) | 22 个用例：握手与发现、三个工具语义、协议校验、路径边界、子进程真实链路（含多字节 UTF-8）、只读保证 |
+| [../../tests/test_atlas_mcp.py](../../../tests/test_atlas_mcp.py) | 22 个用例：握手与发现、三个工具语义、协议校验、路径边界、子进程真实链路（含多字节 UTF-8）、只读保证 |

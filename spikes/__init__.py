@@ -1,1 +1,5 @@
-"""spikes/：一次性探索性验证代码，用来检验 ArchAtlas 的核心假设，不是产品实现基线。"""
+"""``spikes.*`` 向后兼容层：实现已迁入 ``archatlas.*``，这里只做 re-export。
+
+保留它是为了让既有的 ``from spikes.drift_checker import ...`` 与 ``python -m spikes.drift_checker``
+继续可用；新代码请直接使用 ``archatlas.*`` 或统一 CLI ``uv run archatlas <cmd>``。
+"""

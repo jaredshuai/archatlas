@@ -1,4 +1,5 @@
-"""``python -m spikes.map_viewer`` 入口；退出码见 cli.EXIT_*。"""
-from .cli import main
+"""`python -m spikes.map_viewer` 兼容入口；等价于 `archatlas map`。"""
+from archatlas.map_viewer.cli import main
 
-raise SystemExit(main())
+if __name__ == "__main__":
+    raise SystemExit(main())

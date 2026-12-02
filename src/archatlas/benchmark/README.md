@@ -1,12 +1,12 @@
 # benchmark：Agent A/B 对照评测基准（Spike）
 
-> 状态：`exploration`（登记于 [docs/ARTIFACTS.md](../../docs/ARTIFACTS.md) §3）。一次性验证代码，不是实现基准。
-> 对应 [VISION §4.4](../../docs/VISION.md#44-gono-go-验收问题清单) 的 **Q8**：理解地图要花多少时间、纠正地图要花多少精力？
+> 状态：`exploration`（登记于 [docs/ARTIFACTS.md](../../../docs/ARTIFACTS.md) §3）。一次性验证代码，不是实现基准。
+> 对应 [VISION §4.4](../../../docs/VISION.md#44-gono-go-验收问题清单) 的 **Q8**：理解地图要花多少时间、纠正地图要花多少精力？
 
 量化对比两种工作方式在完成典型架构理解任务时的成本与准确度：
 
 - **A 组 · 裸扫描（Naive Scan）**：模拟没有地图的 Agent——不知道模块边界，只能遍历源码树、逐个读入全文、用正则找 import；
-- **B 组 · Atlas 查询**：通过 [spikes/atlas_mcp](../atlas_mcp/README.md) 的三个只读工具查询已建好的图谱，不读源码文件。
+- **B 组 · Atlas 查询**：通过 [archatlas/atlas_mcp](../atlas_mcp/README.md) 的三个只读工具查询已建好的图谱，不读源码文件。
 
 ## 1. 运行
 
@@ -89,4 +89,4 @@ A 组用 `ast` 解析 Python、用正则解析 TS，比"真的只会 grep"的 Ag
 | [tasks.py](tasks.py) | 六类任务定义、夹具副本构造、标准答案校验器 |
 | [strategies.py](strategies.py) | A 组裸扫描与 B 组 Atlas 查询两个执行策略 |
 | [__main__.py](__main__.py) | CLI、汇总与 Markdown / JSON 渲染 |
-| [../../tests/test_benchmark.py](../../tests/test_benchmark.py) | 11 个用例：稳定性、B 组漂移检出 100%、A 组诚实失败、指标自洽、输出可读 |
+| [../../tests/test_benchmark.py](../../../tests/test_benchmark.py) | 11 个用例：稳定性、B 组漂移检出 100%、A 组诚实失败、指标自洽、输出可读 |

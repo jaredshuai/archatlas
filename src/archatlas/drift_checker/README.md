@@ -1,20 +1,20 @@
 # drift_checker：LikeC4 模型 × 源码 import 的确定性漂移对账（Spike）
 
-> 状态：`exploration`（登记于 [docs/ARTIFACTS.md](../../docs/ARTIFACTS.md) §3）。一次性验证代码，不是实现基准。
-> 术语按 [GLOSSARY.md](../../GLOSSARY.md)：`observed`、`declared`、`Architecture Drift`。
+> 状态：`exploration`（登记于 [docs/ARTIFACTS.md](../../../docs/ARTIFACTS.md) §3）。一次性验证代码，不是实现基准。
+> 术语按 [GLOSSARY.md](../../../GLOSSARY.md)：`observed`、`declared`、`Architecture Drift`。
 
 ## 1. 这个 Spike 验证什么
 
-路线 B 的关键门槛是 [VISION §4.4](../../docs/VISION.md#44-gono-go-验收问题清单) 的 **Q5**：故意只改代码、不改地图时，系统能否提示 `Architecture Drift`。
+路线 B 的关键门槛是 [VISION §4.4](../../../docs/VISION.md#44-gono-go-验收问题清单) 的 **Q5**：故意只改代码、不改地图时，系统能否提示 `Architecture Drift`。
 本 Spike 用三份公开合成夹具回答它：Python 的 `examples/mini-shop/`、TypeScript 的 `examples/mini-web/` 与 Java 的 `examples/mini-billing/`。
 
 | 问题 | 结论 | 用例所在 |
 |---|---|---|
-| 只改代码不改图，能否抓出？ | 能，并指向新增代码的精确文件与行号 | [tests/test_drift_checker.py](../../tests/test_drift_checker.py) |
+| 只改代码不改图，能否抓出？ | 能，并指向新增代码的精确文件与行号 | [tests/test_drift_checker.py](../../../tests/test_drift_checker.py) |
 | 只删代码不改图，能否抓出？ | 能，并指出模型里过时声明的行号 | 同上 |
 | 模块内部互调会不会误报？ | 不会 | 同上 |
-| 基线是否零漂移？ | 是：Python 8 条、TS 5 条、Java 5 条跨模块依赖全部 `matched` 且带有效证据 | 同上、[tests/test_js_imports.py](../../tests/test_js_imports.py)、[tests/test_java_imports.py](../../tests/test_java_imports.py) |
-| 注释或字符串里写假的 import 会不会误报？ | 不会（行注释、块注释、单双引号字符串、模板字面量、正则字面量、Java 文本块） | `test_js_imports.py`、`test_java_imports.py`、[tests/test_mutations.py](../../tests/test_mutations.py) |
+| 基线是否零漂移？ | 是：Python 8 条、TS 5 条、Java 5 条跨模块依赖全部 `matched` 且带有效证据 | 同上、[tests/test_js_imports.py](../../../tests/test_js_imports.py)、[tests/test_java_imports.py](../../../tests/test_java_imports.py) |
+| 注释或字符串里写假的 import 会不会误报？ | 不会（行注释、块注释、单双引号字符串、模板字面量、正则字面量、Java 文本块） | `test_js_imports.py`、`test_java_imports.py`、[tests/test_mutations.py](../../../tests/test_mutations.py) |
 | 大仓不想每次全量重扫，增量对账与全量结论一致吗？ | 一致；前提不成立时自动退回全量并写明原因 | `test_mutations.py`（三语言参数化） |
 | 真实演进场景下有没有假绿？ | 受控的 11 类变更里没有，包括重命名、跨模块移动、未跟踪的新文件、整目录删除 | 同上 |
 
@@ -380,8 +380,8 @@ ADR-0001 把「首版不自研编译器、LSP、跨语言解析器」列为非�
 | [changes.py](changes.py) | 变更集（git diff、未跟踪文件、命令行路径）与全量 / 增量范围判定 |
 | [report.py](report.py) | 对账、`Scope`、JSON 与 Markdown 渲染 |
 | [cli.py](cli.py) | 参数与退出码 |
-| [../../examples/mini-shop/](../../examples/mini-shop/) | Python 合成夹具：5 个模块、18 个可运行的文件；[arch/model.c4](../../examples/mini-shop/arch/model.c4) 为其架构模型 |
-| [../../examples/mini-web/](../../examples/mini-web/) | TypeScript 合成夹具：4 个模块、15 个 `.ts` 文件；[arch/model.c4](../../examples/mini-web/arch/model.c4) 为其架构模型 |
-| [../../tests/test_drift_checker.py](../../tests/test_drift_checker.py) | Python 夹具的基础用例（15 个） |
-| [../../tests/test_js_imports.py](../../tests/test_js_imports.py) | TS/JS 提取器的单元测试与 TS 夹具基线（75 个） |
-| [../../tests/test_mutations.py](../../tests/test_mutations.py) | 临时 git 仓库里的受控变更测试，Python 与 TS 各一遍（31 个） |
+| [../../examples/mini-shop/](../../../examples/mini-shop/) | Python 合成夹具：5 个模块、18 个可运行的文件；[arch/model.c4](../../../examples/mini-shop/arch/model.c4) 为其架构模型 |
+| [../../examples/mini-web/](../../../examples/mini-web/) | TypeScript 合成夹具：4 个模块、15 个 `.ts` 文件；[arch/model.c4](../../../examples/mini-web/arch/model.c4) 为其架构模型 |
+| [../../tests/test_drift_checker.py](../../../tests/test_drift_checker.py) | Python 夹具的基础用例（15 个） |
+| [../../tests/test_js_imports.py](../../../tests/test_js_imports.py) | TS/JS 提取器的单元测试与 TS 夹具基线（75 个） |
+| [../../tests/test_mutations.py](../../../tests/test_mutations.py) | 临时 git 仓库里的受控变更测试，Python 与 TS 各一遍（31 个） |

@@ -1,11 +1,11 @@
 # map_viewer：2D 交互活地图生成器（Spike）
 
-> 状态：`exploration`（登记于 [docs/ARTIFACTS.md](../../docs/ARTIFACTS.md) §3）。一次性验证代码，不是实现基准。
-> 术语按 [GLOSSARY.md](../../GLOSSARY.md)：`observed`、`declared`、`Architecture Drift`。
+> 状态：`exploration`（登记于 [docs/ARTIFACTS.md](../../../docs/ARTIFACTS.md) §3）。一次性验证代码，不是实现基准。
+> 术语按 [GLOSSARY.md](../../../GLOSSARY.md)：`observed`、`declared`、`Architecture Drift`。
 
-把 [spikes/drift_checker](../drift_checker/README.md) 的对账结果与 LikeC4 模型的嵌套层级，渲染成一张**离线单文件**的 2D 交互活地图：总图看全局拓扑，点模块下钻内部结构，点连线直溯 `file:line` 证据，漂移边一眼可辨。
+把 [archatlas/drift_checker](../drift_checker/README.md) 的对账结果与 LikeC4 模型的嵌套层级，渲染成一张**离线单文件**的 2D 交互活地图：总图看全局拓扑，点模块下钻内部结构，点连线直溯 `file:line` 证据，漂移边一眼可辨。
 
-对齐 [ADR-0001](../../docs/adr/0001-evidence-layers-and-mvp-boundary.md)：严格 2D、零外链、`declared` / `observed` / `not_reconciled` 三者样式互不混淆。
+对齐 [ADR-0001](../../../docs/adr/0001-evidence-layers-and-mvp-boundary.md)：严格 2D、零外链、`declared` / `observed` / `not_reconciled` 三者样式互不混淆。
 
 ## 1. 运行
 
@@ -80,7 +80,7 @@ uv run python -m spikes.map_viewer --repo examples/mini-shop --model examples/mi
 
 ## 3. 数据来源
 
-全部由 `spikes/drift_checker` 提供，生成器不自行对账：
+全部由 `archatlas/drift_checker` 提供，生成器不自行对账：
 
 | 数据 | 来源 |
 |---|---|
@@ -106,4 +106,4 @@ uv run python -m spikes.map_viewer --repo examples/mini-shop --model examples/mi
 | [model_tree.py](model_tree.py) | 复用 drift_checker 解析器提取元素树与全部关系 |
 | [template.html](template.html) | 页面结构、CSS 变量与深浅主题 |
 | [viewer.js](viewer.js) | 布局算法、渲染、交互、证据面板 |
-| [../../tests/test_map_viewer.py](../../tests/test_map_viewer.py) | 7 个用例：基线生成与零外链、TS 夹具、注入违规依赖、删除依赖、参数/源码异常退出码、占位符安全 |
+| [../../tests/test_map_viewer.py](../../../tests/test_map_viewer.py) | 7 个用例：基线生成与零外链、TS 夹具、注入违规依赖、删除依赖、参数/源码异常退出码、占位符安全 |
