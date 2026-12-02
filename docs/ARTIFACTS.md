@@ -47,3 +47,4 @@
 | README.md | 现状与使用说明 | current | 维护者 / 定位、原则、非目标或仓库结构变化时 | 仓库入口：一句话定位、四大核心原则、非目标、当前阶段与目录导航；详情分别以 GLOSSARY.md 与 docs/VISION.md 为准 |
 | docs/VISION.md | 方向 | current | 规划者与维护者 / 愿景、用户故事或路线选择变化时 | 产品愿景、问题背景、6 条核心用户故事、路线 A/B 对比与 Go/No-Go 验收问题清单；提炼自 vault:raw-qa#2026-10-11，该来源仅为参考不是现行规格；路线切换须经对照实验结论支持 |
 | GLOSSARY.md | 规则与术语 | current | 维护者 / 新增或修改域术语定义时 | 共享领域词汇表（遵循 docs/agents/domain.md）：证据四层与红线、合法不确定态、核心图模型概念、路线术语；Issue 与提案中的概念命名以此为准 |
+| docs/adr/0001-evidence-layers-and-mvp-boundary.md | 设计与决策 | current | 规划者与维护者 / 证据分层、非目标或首阶段验证路线变更时 | ADR-0001：正式固化证据四层与红线、合法不确定态、非目标（不做 3D/不锁死四层/不做看板）与路线 B 优先及 Q5 反向漂移验证门槛；与 GLOSSARY.md、docs/VISION.md 对齐 |
