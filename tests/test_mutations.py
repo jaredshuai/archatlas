@@ -42,7 +42,7 @@ class Scenario:
     rename: tuple[str, str]  # 同模块内 git mv：旧路径 → 新路径
     rename_replacements: tuple[tuple[str, str], ...]  # 所有源码文件里要跟着改的说明符
     rename_checked: tuple[str, ...]  # 重命名后增量模式应核验的模块
-    move: tuple[str, str]  # 跨模块 git mv
+    move: tuple[str, str] | None  # 跨模块 git mv；None 表示该夹具不适用此场景
     move_drift: tuple[Drift, ...]  # 期望的漂移
     model_relation: str  # 同步改图时新增的 declared 关系
     model_anchor: str  # 新关系插在这一行之前
@@ -132,6 +132,41 @@ TYPESCRIPT = Scenario(
 )
 
 BOTH = [pytest.param(PYTHON, id="python"), pytest.param(TYPESCRIPT, id="typescript")]
+
+JAVA = Scenario(
+    name="mini-billing",
+    suffix=".java",
+    violation_file="ledger/Ledger.java",
+    violation=("import invoice.Invoice;",),
+    violation_index=0,
+    violation_edge=("ledger", "invoice"),  # 记账域禁止依赖发票域
+    removal_file="ledger/Balance.java",
+    removal_specifier="import shared.Money;",
+    removal_function=None,
+    removal_edge=("ledger", "shared"),  # 这条边只由 Balance.java 独占支撑
+    fake_import_file="billing/BillingService.java",
+    fake_imports=(
+        "// import invoice.InvoiceRepository;",
+        "/* import ledger.Ledger; */",
+        'String help = "import invoice.Invoice;";',
+        'String sample = """\nimport invoice.InvoicePolicy;\n""";',
+    ),
+    rename=("ledger/Balance.java", "ledger/AccountBalance.java"),
+    rename_replacements=(("ledger.Balance", "ledger.AccountBalance"),),
+    rename_checked=("billing", "ledger"),  # billing 引用了 Balance，两边的文件都变了
+    move=None,
+    move_drift=(),
+    model_relation="    ledger.ledger_book -> invoice.invoice 'peeks at invoices'",
+    model_anchor="    billing.billing_service -> ledger.journal_entry 'creates receivables' {",
+    quiet_file="shared/Sequence.java",
+    quiet_module="shared",
+    edge_touch_file="invoice/InvoicePolicy.java",
+    edge_touch_module="invoice",
+    loose_import="import invoice.Invoice;\n",
+    new_dir_import="import shared.Money;\n",
+)
+
+ALL_SCENARIOS = [*BOTH, pytest.param(JAVA, id="java")]
 
 
 class Sandbox:
@@ -335,7 +370,7 @@ def append_comment(box: Sandbox, relative: str) -> None:
 # ---- 1. 新增越界 import ----
 
 
-@pytest.mark.parametrize("scenario", BOTH)
+@pytest.mark.parametrize("scenario", ALL_SCENARIOS)
 def test_new_violating_import_is_caught_by_full_and_incremental(tmp_path, scenario):
     box = Sandbox(tmp_path / "repo", scenario)
     file, line = insert_violation(box)
@@ -362,7 +397,7 @@ def test_new_violating_import_is_caught_by_full_and_incremental(tmp_path, scenar
 # ---- 2. 删除跨模块 import ----
 
 
-@pytest.mark.parametrize("scenario", BOTH)
+@pytest.mark.parametrize("scenario", ALL_SCENARIOS)
 def test_removed_import_is_caught_by_full_and_incremental(tmp_path, scenario):
     box = Sandbox(tmp_path / "repo", scenario)
     remove_edge_evidence(box)
@@ -381,7 +416,7 @@ def test_removed_import_is_caught_by_full_and_incremental(tmp_path, scenario):
 # ---- 3. 同模块内重命名 ----
 
 
-@pytest.mark.parametrize("scenario", BOTH)
+@pytest.mark.parametrize("scenario", ALL_SCENARIOS)
 def test_rename_within_a_module_does_not_report_drift(tmp_path, scenario):
     box = Sandbox(tmp_path / "repo", scenario)
     rename_within_module(box)
@@ -404,7 +439,7 @@ def test_rename_within_a_module_does_not_report_drift(tmp_path, scenario):
 # ---- 4. 注释或字符串里的假 import ----
 
 
-@pytest.mark.parametrize("scenario", BOTH)
+@pytest.mark.parametrize("scenario", ALL_SCENARIOS)
 def test_fake_imports_in_comments_and_strings_are_not_drift(tmp_path, scenario):
     box = Sandbox(tmp_path / "repo", scenario)
     add_fake_imports(box)
@@ -417,7 +452,7 @@ def test_fake_imports_in_comments_and_strings_are_not_drift(tmp_path, scenario):
 # ---- 5. 代码与模型同步更新 ----
 
 
-@pytest.mark.parametrize("scenario", BOTH)
+@pytest.mark.parametrize("scenario", ALL_SCENARIOS)
 def test_syncing_the_model_falls_back_to_full_and_reports_no_drift(tmp_path, scenario):
     box = Sandbox(tmp_path / "repo", scenario)
     insert_violation(box)
@@ -440,7 +475,7 @@ def test_syncing_the_model_falls_back_to_full_and_reports_no_drift(tmp_path, sce
 # ---- 6. 未改动模块不被误报 ----
 
 
-@pytest.mark.parametrize("scenario", BOTH)
+@pytest.mark.parametrize("scenario", ALL_SCENARIOS)
 def test_untouched_module_with_declared_edges_is_not_reported_as_missing(tmp_path, scenario):
     box = Sandbox(tmp_path / "repo", scenario)
     append_comment(box, scenario.edge_touch_file)
@@ -459,7 +494,7 @@ def test_untouched_module_with_declared_edges_is_not_reported_as_missing(tmp_pat
     assert scenario.edge_touch_module not in report["skipped_modules"]
 
 
-@pytest.mark.parametrize("scenario", BOTH)
+@pytest.mark.parametrize("scenario", ALL_SCENARIOS)
 def test_incremental_no_drift_only_covers_checked_modules(tmp_path, scenario):
     """别的模块里早就存在的漂移不会被增量模式报出来——报告必须如实说明它没核验哪些模块。"""
     box = Sandbox(tmp_path / "repo", scenario)
@@ -482,8 +517,10 @@ def test_incremental_no_drift_only_covers_checked_modules(tmp_path, scenario):
 # ---- 7. 跨模块移动、未跟踪新文件、全新目录 ----
 
 
-@pytest.mark.parametrize("scenario", BOTH)
+@pytest.mark.parametrize("scenario", ALL_SCENARIOS)
 def test_moving_a_file_across_modules_is_caught_by_full_and_incremental(tmp_path, scenario):
+    if scenario.move is None:
+        pytest.skip("该夹具每条跨模块边都有多条证据，移动单个文件不会让任何边消失，场景不适用")
     box = Sandbox(tmp_path / "repo", scenario)
     box.git("mv", *scenario.move)
 
@@ -497,7 +534,7 @@ def test_moving_a_file_across_modules_is_caught_by_full_and_incremental(tmp_path
     assert {scenario.move[0].split("/")[0], scenario.move[1].split("/")[0]} <= set(incremental["checked_modules"])
 
 
-@pytest.mark.parametrize("scenario", BOTH)
+@pytest.mark.parametrize("scenario", ALL_SCENARIOS)
 def test_untracked_file_with_a_violation_is_not_a_false_green(tmp_path, scenario):
     """git diff 看不到从未 add 过的文件；漏掉它，一个新文件里的越界 import 就会被静默放过。"""
     box = Sandbox(tmp_path / "repo", scenario)
@@ -512,7 +549,7 @@ def test_untracked_file_with_a_violation_is_not_a_false_green(tmp_path, scenario
     assert (evidence["file"], evidence["line"]) == (created, 1)
 
 
-@pytest.mark.parametrize("scenario", BOTH)
+@pytest.mark.parametrize("scenario", ALL_SCENARIOS)
 def test_new_top_level_directory_falls_back_to_full(tmp_path, scenario):
     """全新的一级目录会改变其他模块 import 的解析结果，这时增量结论不可信，必须退回全量。"""
     box = Sandbox(tmp_path / "repo", scenario)
@@ -526,7 +563,7 @@ def test_new_top_level_directory_falls_back_to_full(tmp_path, scenario):
     assert only_drift(report) == ("undeclared_dependency", ("legacy", "shared"))
 
 
-@pytest.mark.parametrize("scenario", BOTH)
+@pytest.mark.parametrize("scenario", ALL_SCENARIOS)
 def test_deleting_a_whole_module_falls_back_to_full(tmp_path, scenario):
     """模块目录被整个删掉：声明边的目标模块不复存在，必须全部报成 missing_in_code。
 
