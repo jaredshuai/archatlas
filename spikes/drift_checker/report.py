@@ -10,6 +10,21 @@ from .observed import ImportEvidence, ObservedGraph
 
 
 @dataclass(frozen=True)
+class Scope:
+    """本次对账核验了哪些模块的出边。"""
+
+    kind: str  # full：全部模块；incremental：只核验变更涉及的模块
+    checked_modules: tuple[str, ...]  # 重新计算并核验了出边的模块（已排序）
+    skipped_modules: tuple[str, ...]  # 模型里有、但本次没有核验的模块（仅增量模式非空）
+    changed_files: tuple[str, ...]  # 触发本次对账的变更文件，相对 repo（已排序）
+    fallback_reason: str | None  # 请求了增量却退回全量时的原因
+
+
+def full_scope(modules: tuple[str, ...]) -> Scope:
+    return Scope("full", modules, (), (), None)
+
+
+@dataclass(frozen=True)
 class EdgeReport:
     """一条跨模块依赖的对账结果；declared / observed 至少有一侧非空。"""
 
@@ -44,6 +59,7 @@ class Report:
     undeclared_dependency: tuple[EdgeReport, ...]  # 代码有、模型没声明：架构违规 / 漂移
     missing_in_code: tuple[EdgeReport, ...]  # 模型声明了、代码没有：图纸过时
     not_reconciled: tuple[Mapping[str, Any], ...]  # 不参与对账的关系及其原因
+    scope: Scope = Scope("full", (), (), (), None)
 
     @property
     def has_drift(self) -> bool:
@@ -62,6 +78,11 @@ class Report:
         return {
             "repo": self.repo,
             "model": self.model,
+            "scope": self.scope.kind,
+            "checked_modules": list(self.scope.checked_modules),
+            "skipped_modules": list(self.scope.skipped_modules),
+            "changed_files": list(self.scope.changed_files),
+            "fallback_reason": self.scope.fallback_reason,
             "modules": list(self.modules),
             "summary": self.summary(),
             "has_drift": self.has_drift,
@@ -72,22 +93,35 @@ class Report:
         }
 
     def to_markdown(self) -> str:
-        summary = self.summary()
+        scope = self.scope
+        fallback = f" (fallback from incremental: {scope.fallback_reason})" if scope.fallback_reason else ""
         lines = [
             "# Drift report",
             "",
             f"- repo: `{self.repo}`",
             f"- model: `{self.model}`",
+            f"- scope: {scope.kind}{fallback}",
+            f"- checked_modules: {_names(scope.checked_modules)}",
+        ]
+        if scope.kind == "incremental":
+            lines.append(f"- changed_files: {_names(scope.changed_files)}")
+            lines.append(f"- skipped_modules (not verified this run): {_names(scope.skipped_modules)}")
+        lines += [
             f"- result: {'DRIFT' if self.has_drift else 'no drift'}",
-            "- edges: " + ", ".join(f"{name} {count}" for name, count in summary.items()),
+            "- edges: " + ", ".join(f"{name} {count}" for name, count in self.summary().items()),
             "",
         ]
-        sections = (
+        if scope.kind == "incremental":
+            lines += [
+                ("Only the out-edges of checked_modules were compared; "
+                 "drift between other modules is not reported in this run."),
+                "",
+            ]
+        for name, edges in (
             ("matched", self.matched),
             ("undeclared_dependency", self.undeclared_dependency),
             ("missing_in_code", self.missing_in_code),
-        )
-        for name, edges in sections:
+        ):
             lines.append(f"## {name} ({len(edges)})")
             lines.append("")
             for edge in edges:
@@ -108,17 +142,32 @@ class Report:
         return "\n".join(lines)
 
 
+def _names(items: tuple[str, ...]) -> str:
+    return ", ".join(items) if items else "(none)"
+
+
 def reconcile(
     repo: str,
     model: str,
     declared: DeclaredGraph,
     observed: ObservedGraph,
+    scope: Scope | None = None,
 ) -> Report:
-    """逐条比较 (来源模块, 目标模块) 边：两边都有即 matched，只有一边即漂移。"""
+    """逐条比较 (来源模块, 目标模块) 边：两边都有即 matched，只有一边即漂移。
+
+    增量范围下只比较以 ``checked_modules`` 为来源的边。其余模块没有重新扫描，
+    它们的声明边既不算 matched，也绝不能算 missing_in_code。
+    """
+    if scope is None:
+        scope = full_scope(declared.modules)
+    keys = sorted(set(declared.edges) | set(observed.edges))
+    if scope.kind == "incremental":
+        checked = set(scope.checked_modules)
+        keys = [key for key in keys if key[0] in checked]
     matched: list[EdgeReport] = []
     undeclared: list[EdgeReport] = []
     missing: list[EdgeReport] = []
-    for key in sorted(set(declared.edges) | set(observed.edges)):
+    for key in keys:
         declared_refs = declared.edges.get(key, ())
         observed_evidence = observed.edges.get(key, ())
         edge = EdgeReport(key[0], key[1], declared_refs, observed_evidence)
@@ -136,4 +185,5 @@ def reconcile(
         undeclared_dependency=tuple(undeclared),
         missing_in_code=tuple(missing),
         not_reconciled=declared.not_reconciled,
+        scope=scope,
     )
