@@ -305,21 +305,28 @@ def _resolve(elements: dict[str, Element], ref: str, scope: str, line: int) -> E
 
 
 def _bind_modules(elements: Iterable[Element], model_dir: Path, repo: Path) -> None:
-    """把 link 指向 --repo 一级目录的元素标记为模块元素。"""
+    """把 link 指向 --repo 一级目录的元素标记为模块元素。
+
+    模块绑定是一条声明，不随目录的存亡而变：目录被整个删掉时绑定依然有效，
+    它的声明边会因代码里再无对应事实而被对账报成 missing_in_code。
+    如果在这里因为目录不存在就放弃绑定，那些关系会被悄悄挪进 not_reconciled，造成假绿。
+    """
     for element in elements:
         for link in element.links:
             if _URL_RE.match(link):
                 continue
             target = (model_dir / link).resolve()
-            if not target.is_dir():
-                continue  # 指向文件或不存在的路径：只是普通链接，不是模块绑定
             try:
                 relative = target.relative_to(repo)
             except ValueError:
-                continue  # 目录在仓库之外：不是本仓库的模块
+                continue  # 仓库之外：不是本仓库的模块
             if len(relative.parts) != 1:
-                raise ModelError(f"第 {element.line} 行：模块的 link 必须指向 --repo 的一级目录，而不是 {relative.as_posix()}")
-            element.module = relative.name
+                if target.is_dir():
+                    raise ModelError(f"第 {element.line} 行：模块的 link 必须指向 --repo 的一级目录，而不是 {relative.as_posix()}")
+                continue  # 指向子目录里的文件：只是普通链接
+            if target.is_dir() or (not target.exists() and not Path(link).suffix):
+                element.module = relative.name  # 现存目录，或没有扩展名的不存在路径（已被删除的目录）
+            # 其余情况（指向文件或不存在的带扩展名路径）只是普通链接，不是模块绑定
 
 
 def _inherit_modules(roots: Iterable[Element], inherited: str | None = None) -> None:
