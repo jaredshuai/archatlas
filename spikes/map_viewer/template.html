@@ -111,18 +111,22 @@ svg#map.dragging .viewport, svg#map.no-anim .viewport { transition: none; }
 .edge.matched path.line { stroke: var(--ok); }
 .edge.undeclared_dependency path.line { stroke: var(--bad); stroke-width: 3; }
 .edge.missing_in_code path.line { stroke: var(--warn); stroke-width: 2.2; stroke-dasharray: 7 5; }
+.edge.intra path.line { stroke: var(--muted); stroke-width: 1.8; stroke-dasharray: 4 4; }
 .edge:hover path.line, .edge.selected path.line { stroke-width: 4.5; filter: drop-shadow(0 0 3px currentColor); }
 .edge.undeclared_dependency:hover path.line, .edge.undeclared_dependency.selected path.line { stroke-width: 5.5; }
 .edge path.hit { fill: none; stroke: transparent; stroke-width: 14; }
-.edge marker path { fill: var(--ok); }
-.edge.undeclared_dependency marker path { fill: var(--bad); }
-.edge.missing_in_code marker path { fill: var(--warn); }
+#arrow-ok path { fill: var(--ok); }
+#arrow-bad path { fill: var(--bad); }
+#arrow-warn path { fill: var(--warn); }
+#arrow-intra path { fill: var(--muted); }
 .edge .badge-bg { fill: var(--panel); stroke: var(--ok); stroke-width: 1; }
 .edge.undeclared_dependency .badge-bg { stroke: var(--bad); fill: var(--bad); }
 .edge.missing_in_code .badge-bg { stroke: var(--warn); fill: var(--panel); stroke-dasharray: 2 1.5; }
+.edge.intra .badge-bg { stroke: var(--muted); fill: var(--panel); stroke-dasharray: 2 2; }
 .edge text.count { font-size: 10px; font-weight: 700; fill: var(--ok); pointer-events: none; }
 .edge.undeclared_dependency text.count { fill: #fff; }
 .edge.missing_in_code text.count { fill: var(--warn); }
+.edge.intra text.count { fill: var(--muted); }
 .edge .alert { font-size: 12px; font-weight: 900; fill: var(--bad); paint-order: stroke; stroke: var(--panel); stroke-width: 3px; }
 .edge.dim { opacity: .18; }
 .node.dim { opacity: .22; }
@@ -140,6 +144,7 @@ aside#panel {
 #panel .head .status.matched { background: var(--ok-bg); color: var(--ok); }
 #panel .head .status.undeclared_dependency { background: var(--bad-bg); color: var(--bad); }
 #panel .head .status.missing_in_code { background: var(--warn-bg); color: var(--warn); }
+#panel .head .status.intra { background: color-mix(in srgb, var(--muted) 15%, transparent); color: var(--muted); }
 #panel .body { overflow: auto; padding: 10px 14px 16px; flex: 1; }
 .section { margin-bottom: 14px; }
 .section h3 { margin: 0 0 6px; font-size: 11px; letter-spacing: .6px; text-transform: uppercase; color: var(--muted); display: flex; align-items: center; gap: 8px; }
@@ -153,6 +158,7 @@ aside#panel {
 .diag { border-left: 3px solid var(--bad); background: var(--bad-bg); color: var(--bad); padding: 8px 10px; border-radius: 4px; font-size: 12px; }
 .diag.warn { border-left-color: var(--warn); background: var(--warn-bg); color: var(--warn); }
 .diag.ok { border-left-color: var(--ok); background: var(--ok-bg); color: var(--ok); }
+.diag.info { border-left-color: var(--muted); background: color-mix(in srgb, var(--muted) 12%, transparent); color: var(--ink); }
 .none { color: var(--muted); font-size: 12px; font-style: italic; }
 .placeholder { color: var(--muted); font-size: 12.5px; padding: 12px 14px; }
 .module-meta { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
@@ -195,6 +201,7 @@ details#not-reconciled .list .reason { display: inline-block; margin-left: 6px; 
         <marker id="arrow-ok" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>
         <marker id="arrow-bad" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>
         <marker id="arrow-warn" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>
+        <marker id="arrow-intra" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z"/></marker>
       </defs>
       <g class="viewport"><g id="edges"></g><g id="nodes"></g></g>
     </svg>

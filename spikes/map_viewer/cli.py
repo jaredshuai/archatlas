@@ -6,14 +6,23 @@ import sys
 from pathlib import Path
 
 from spikes.drift_checker.model import ModelError
+from spikes.drift_checker.observed import SourceError
 from spikes.map_viewer.generate import generate
 
 EXIT_OK = 0
 EXIT_ERROR = 1
 
 
+class _ArgumentParser(argparse.ArgumentParser):
+    """参数错误时用 EXIT_ERROR (1) 退出，与 README 退出码契约一致。"""
+
+    def error(self, message: str) -> None:
+        self.print_usage(sys.stderr)
+        self.exit(EXIT_ERROR, f"{self.prog}: error: {message}\n")
+
+
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
+    parser = _ArgumentParser(
         prog="spikes.map_viewer",
         description="把 LikeC4 模型 × 源码对账结果渲染成离线单文件 2D 交互活地图。",
     )
@@ -29,7 +38,7 @@ def main(argv: list[str] | None = None) -> int:
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
         payload = generate(args.repo, args.model, args.out)
-    except (OSError, SyntaxError, ModelError) as exc:
+    except (OSError, UnicodeDecodeError, SyntaxError, ModelError, SourceError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
     summary = payload["summary"]

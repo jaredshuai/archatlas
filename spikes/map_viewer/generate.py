@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from pathlib import Path
 from typing import Any
 
@@ -85,8 +86,14 @@ def _walk(nodes: list[dict[str, Any]]):
 def render_html(payload: dict[str, Any]) -> str:
     template = TEMPLATE.read_text(encoding="utf-8")
     data = json.dumps(payload, ensure_ascii=False, separators=(",", ":")).replace("</", "<\\/")
-    title = html.escape(f"ArchAtlas · {Path(payload['repo']).name} 架构活地图")
-    return template.replace("__TITLE__", title).replace("__DATA__", data).replace("__SCRIPT__", SCRIPT.read_text(encoding="utf-8"))
+    repo_name = Path(payload["repo"]).resolve().name or payload["repo"]
+    title = html.escape(f"ArchAtlas · {repo_name} 架构活地图")
+    replacements = {
+        "__TITLE__": title,
+        "__DATA__": data,
+        "__SCRIPT__": SCRIPT.read_text(encoding="utf-8"),
+    }
+    return re.sub(r"__TITLE__|__DATA__|__SCRIPT__", lambda match: replacements[match.group(0)], template)
 
 
 def generate(repo: Path, model: Path, out: Path) -> dict[str, Any]:

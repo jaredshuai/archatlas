@@ -13,7 +13,7 @@
 uv run python -m spikes.map_viewer --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/mini-shop-map.html
 ```
 
-生成的 `dist/mini-shop-map.html` 是**完全自包含**的单文件（模板、样式、脚本、数据全部内嵌，不引用任何 CDN 或字体），双击即可在浏览器中打开。`dist/` 已加入 `.gitignore`，生成物不入库。
+生成的 `dist/mini-shop-map.html` 是**完全自包含**的单文件（模板、样式、脚本、数据全部内嵌，不引用任何 CDN 或字体），双击即可在浏览器中打开。`/dist/` 已加入 `.gitignore`，生成物不入库。
 
 退出码：`0` 成功；`1` 参数错误、模型无法解析或源码语法错误（stderr 以 `error:` 开头）。
 
@@ -61,7 +61,7 @@ uv run python -m spikes.map_viewer --repo examples/mini-shop --model examples/mi
 
 - **左列**：当前模块（顶部）+ 它在模型里的直接子元素（其下，按模型嵌套顺序）。子元素只显示短名，全限定名见右侧面板。
 - **右列**：与当前模块直接相连的外部模块（虚线边框 + "外部"标记），均匀分布在画布边缘，**保留上下文**，不变成孤立清单。
-- **边**：跨模块边沿用总图的三种分层样式；模块内关系（如 `api -> place_order`）画为绿色实线，面板中标注"模块内关系：不参与跨模块对账"。
+- **边**：跨模块边沿用总图的三种分层样式；模块内关系（如 `api -> place_order`）使用独立的 `intra`（灰色虚线）样式，面板明确标注 `not_reconciled · 模块内关系（未参与对账）`，不被伪装成 `matched`。
 - **面包屑**：`总图 / <module>`，点击"总图"一键返回。
 
 ### 2.3 证据面板
@@ -87,15 +87,15 @@ uv run python -m spikes.map_viewer --repo examples/mini-shop --model examples/mi
 | 跨模块边与分类、`summary`、`notReconciled` | `load_declared` + `extract_observed` + `reconcile` |
 | 元素树（嵌套子元素、`link`、行号） | 复用 `drift_checker.model` 的同一套词法 / 语法 / 模块绑定逻辑（[model_tree.py](model_tree.py)） |
 | 模块内关系 | 模型中两端同属一个模块的关系 |
-| 模块 `description` | 按行补读模型文本（解析器不保留非 link 属性值） |
+| 元素 `description` | 基于 `drift_checker.model.tokenize` 的词法遍历按 FQN 提取（解析器不保留非 link 属性值） |
 
 ## 4. 设计边界
 
 1. **静态快照**：HTML 生成后数据固定，不随源码变化；重新运行命令即可刷新。这是刻意的——地图可以像图纸一样被归档、分享、对比。
 2. **只读**：生成器只读源码与模型，不修改任何文件。
 3. **布局是确定性的**：同一输入总产生同一布局，便于前后对比；代价是不处理超大规模图（当前只针对模块级，节点数在十几个以内）。
-4. **模块内关系不参与对账**：它们只用于视图，状态固定为 `matched` 样式并在面板中明确标注；跨模块对账的权威结果仍是 `check_drift` / `drift_checker`。
-5. **没有做的事**：不做 3D；不嵌入源码内容（只给 `file:line`）；不做搜索；不处理跨语言（TS/JS）事实层——那是 `drift_checker` 的 `js_imports.py`，本生成器尚未接入。
+4. **模块内关系不参与对账**：它们只用于视图，以独立 `intra`（灰色虚线）样式展示并在面板中明确标注 `not_reconciled`；跨模块对账的权威结果仍是 `check_drift` / `drift_checker`。
+5. **没有做的事**：不做 3D；不嵌入源码内容（只给 `file:line`）；不做搜索；支持 Python 与 TS/JS 源码（均复用 `drift_checker.observed`），但不做 Git Diff 增量视图（始终展示全量快照）。
 
 ## 5. 文件
 
@@ -106,4 +106,4 @@ uv run python -m spikes.map_viewer --repo examples/mini-shop --model examples/mi
 | [model_tree.py](model_tree.py) | 复用 drift_checker 解析器提取元素树与全部关系 |
 | [template.html](template.html) | 页面结构、CSS 变量与深浅主题 |
 | [viewer.js](viewer.js) | 布局算法、渲染、交互、证据面板 |
-| [../../tests/test_map_viewer.py](../../tests/test_map_viewer.py) | 4 个用例：基线生成与零外链、注入违规依赖、删除依赖、参数错误 |
+| [../../tests/test_map_viewer.py](../../tests/test_map_viewer.py) | 7 个用例：基线生成与零外链、TS 夹具、注入违规依赖、删除依赖、参数/源码异常退出码、占位符安全 |

@@ -13,8 +13,9 @@
   const empty = document.getElementById("empty");
 
   const CARD_W = 176, CARD_H = 60, COL_GAP = 110, ROW_GAP = 44;
-  const state = { view: "overview", module: null, filter: "all", selected: null, tx: 0, ty: 0, k: 1 };
+  const state = { view: "overview", module: null, filter: "all", selected: null, needsFit: true, tx: 0, ty: 0, k: 1 };
   const KIND_LABEL = { domain: "domain", entrypoint: "entrypoint", service: "service", repository: "repository", gateway: "gateway", channel: "channel", library: "library", application: "app", customer: "actor" };
+  const ARROW_BY_STATUS = { matched: "ok", undeclared_dependency: "bad", missing_in_code: "warn", intra: "intra" };
 
   // ---------- 筛选与可见性 ----------
 
@@ -160,7 +161,7 @@
       const g = el("g", { class: `edge ${edge.status}` + (state.selected && state.selected.type === "edge" && state.selected.key === edgeKey(edge) ? " selected" : ""), "data-key": edgeKey(edge) });
       const d = edgePath(source, target, index, siblings.length, span);
       g.appendChild(el("path", { class: "hit", d }));
-      g.appendChild(el("path", { class: "line", d, "marker-end": `url(#arrow-${edge.status === "matched" ? "ok" : edge.status === "undeclared_dependency" ? "bad" : "warn"})` }));
+      g.appendChild(el("path", { class: "line", d, "marker-end": `url(#arrow-${ARROW_BY_STATUS[edge.status] || "ok"})` }));
       const evidenceCount = edge.declared.length + edge.observed.length;
       const midX = (source.x + CARD_W + target.x) / 2, midY = (ports(source, target, index, siblings.length).sy + ports(source, target, index, siblings.length).ty) / 2;
       const badge = el("g", { class: "badge" });
@@ -187,7 +188,10 @@
       nodesG.querySelectorAll(".node").forEach((g) => { if (g.dataset.name !== state.module) g.classList.add("dim"); });
       const current = nodesG.querySelector(`.node[data-name="${cssEscape(state.module)}"]`); if (current) current.classList.remove("dim");
     }
-    if (state.selected == null && isOverview) fitToContent(layout.width, layout.height, true);
+    if (state.needsFit) {
+      fitToContent(layout.width, layout.height, true);
+      state.needsFit = false;
+    }
     renderCrumbs();
   }
 
@@ -218,7 +222,7 @@
       const source = childNames.has(relation.source) ? relation.source : moduleName;
       const target = childNames.has(relation.target) ? relation.target : moduleName;
       if (source === target) return;
-      edges.push({ source, target, status: "matched", declared: [{ source: relation.source, target: relation.target, title: relation.title, line: relation.line }], observed: [], intra: true });
+      edges.push({ source, target, status: "intra", declared: [{ source: relation.source, target: relation.target, title: relation.title, line: relation.line }], observed: [], intra: true });
     });
     return edges;
   }
@@ -228,11 +232,15 @@
 
   // ---------- 视图切换 ----------
 
+  function resetPanel() {
+    panelHead.innerHTML = "";
+    panelBody.innerHTML = `<div class="placeholder">点击一条连线查看 Declared / Observed 证据；点击模块卡片进入下钻视图。</div>`;
+  }
   function openModule(name) {
-    state.view = "module"; state.module = name; state.selected = null; state.filter = "all";
+    state.view = "module"; state.module = name; state.selected = null; state.filter = "all"; state.needsFit = true;
     syncFilterButtons(); render(); select({ type: "module", key: name });
   }
-  function openOverview() { state.view = "overview"; state.module = null; state.selected = null; render(); panelBody.innerHTML = `<div class="placeholder">点击一条连线查看 Declared / Observed 证据；点击模块卡片进入下钻视图。</div>`; panelHead.innerHTML = ""; }
+  function openOverview() { state.view = "overview"; state.module = null; state.selected = null; state.needsFit = true; render(); resetPanel(); }
   function renderCrumbs() {
     crumbs.textContent = "";
     const root = document.createElement("button"); root.textContent = "总图"; root.addEventListener("click", openOverview);
@@ -258,7 +266,7 @@
   }
 
   function esc(text) { return String(text).replace(/[&<>"]/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[character])); }
-  const STATUS_LABEL = { matched: "matched · 已核验一致", undeclared_dependency: "undeclared_dependency · 代码有、图没有", missing_in_code: "missing_in_code · 图有、代码没有" };
+  const STATUS_LABEL = { matched: "matched · 已核验一致", undeclared_dependency: "undeclared_dependency · 代码有、图没有", missing_in_code: "missing_in_code · 图有、代码没有", intra: "not_reconciled · 模块内关系（未参与对账）" };
 
   function renderEdgePanel(edge) {
     panelHead.innerHTML = `<h2>${esc(short(edge.source))} → ${esc(short(edge.target))}</h2><span class="status ${edge.status}">${STATUS_LABEL[edge.status] || esc(edge.status)}</span>`;
@@ -269,7 +277,7 @@
       ? edge.observed.map((item) => `<div class="evidence"><div class="where">${esc(item.file)}:${item.line}</div><pre>${esc(item.statement)}</pre></div>`).join("")
       : `<div class="none">源码中没有观测到对应的 import。</div>`;
     let diag;
-    if (edge.intra) diag = `<div class="diag ok">模块内关系：只用于视图，不参与跨模块对账（见 Not Reconciled 面板的 intra-module 条目）。</div>`;
+    if (edge.intra) diag = `<div class="diag info">模块内关系（仅 declared）：只用于视图展示，不参与跨模块对账，也不代表已核验（见 Not Reconciled 面板的 intra-module 条目）。</div>`;
     else if (edge.status === "undeclared_dependency") diag = `<div class="diag">架构漂移：代码中存在这条依赖，但模型未声明。按 GLOSSARY 红线，两层互不改写——由人决定是修改代码、还是在模型中补声明。</div>`;
     else if (edge.status === "missing_in_code") diag = `<div class="diag warn">图纸过时：模型声明了这条依赖，但源码中没有观测到。可能是代码已删除该依赖而模型未更新，也可能是依赖通过回调 / 动态导入等本对账器观测不到的方式实现。</div>`;
     else diag = `<div class="diag ok">一致：模型声明与代码观测吻合，共 ${edge.declared.length} 条声明、${edge.observed.length} 条代码证据。</div>`;
@@ -278,7 +286,10 @@
       <div class="section observed"><h3>Observed · 代码事实 <span class="tag">${edge.observed.length}</span></h3>${observedHtml}</div>
       <div class="section"><h3>诊断</h3>${diag}</div>`;
   }
-  function short(fqn) { return fqn.includes(".") && DATA.modules.some((module) => module.fqn && fqn.startsWith(module.fqn)) ? fqn : fqn; }
+  function short(fqn) {
+    const owner = DATA.modules.find((module) => module.fqn && fqn.startsWith(`${module.fqn}.`));
+    return owner ? fqn.slice(owner.fqn.length + 1) : fqn;
+  }
 
   function renderNodePanel(name, type) {
     const module = DATA.modules.find((item) => item.name === name);
@@ -304,7 +315,7 @@
       <div class="module-meta">${module.description ? esc(module.description) : ""}<br>模型元素 ${module.elementCount} 个</div>
       <div class="section"><h3>出边 · 它依赖谁 <span class="tag">${outgoing.length}</span></h3>${list(outgoing)}</div>
       <div class="section"><h3>入边 · 谁依赖它 <span class="tag">${incoming.length}</span></h3>${list(incoming)}</div>
-      ${state.view === "module" ? `<div class="placeholder">画布已切换到该模块的下钻视图：中列为模块本身，右列为内部子组件与模块内关系，左列为直接相连的外部模块。点击面包屑「总图」返回。</div>` : ""}`;
+      ${state.view === "module" ? `<div class="placeholder">画布已切换到该模块的下钻视图：左列为当前模块与内部子组件，右列为直接相连的外部模块（虚线标记）。点击面包屑「总图」返回。</div>` : ""}`;
   }
   function findElement(fqn) {
     let found = null;
@@ -360,7 +371,7 @@
   svg.addEventListener("pointerdown", (event) => { if (event.target.closest(".node, .edge")) return; drag = { x: event.clientX, y: event.clientY, tx: state.tx, ty: state.ty }; svg.classList.add("dragging"); svg.setPointerCapture(event.pointerId); });
   svg.addEventListener("pointermove", (event) => { if (!drag) return; state.tx = drag.tx + (event.clientX - drag.x); state.ty = drag.ty + (event.clientY - drag.y); applyTransform(false); });
   svg.addEventListener("pointerup", () => { drag = null; svg.classList.remove("dragging"); });
-  svg.addEventListener("click", (event) => { if (event.target === svg || event.target.closest("#canvas-wrap")) { state.selected = null; render(); } });
+  svg.addEventListener("click", (event) => { if (event.target === svg || event.target.closest("#canvas-wrap")) { state.selected = null; render(); resetPanel(); } });
   document.getElementById("reset-view").addEventListener("click", () => { const box = viewport.getBBox(); fitToContent(box.width, box.height, true); });
   document.getElementById("theme").addEventListener("click", (event) => {
     const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
@@ -368,7 +379,7 @@
     event.currentTarget.textContent = next === "dark" ? "◑ 浅色" : "◐ 深色";
   });
   document.querySelectorAll("#filters button").forEach((button) => button.addEventListener("click", () => {
-    state.filter = button.dataset.filter; state.selected = null; syncFilterButtons(); render();
+    state.filter = button.dataset.filter; state.selected = null; state.needsFit = true; syncFilterButtons(); render(); resetPanel();
   }));
   function syncFilterButtons() { document.querySelectorAll("#filters button").forEach((button) => button.classList.toggle("active", button.dataset.filter === state.filter)); }
   window.addEventListener("resize", () => { const box = viewport.getBBox(); fitToContent(box.width, box.height, false); });

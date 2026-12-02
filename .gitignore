@@ -21,5 +21,8 @@ node_modules/
 .DS_Store
 Thumbs.db
 
+# 本地 Agent 工具状态
+.box-agent/
+
 # 生成的离线地图 HTML：本地临时产物，不入库
-dist/
+/dist/

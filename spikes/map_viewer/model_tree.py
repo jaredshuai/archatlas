@@ -6,23 +6,32 @@
 """
 from __future__ import annotations
 
-import re
 from pathlib import Path
 from typing import Any
 
-from spikes.drift_checker.model import Element, _Parser, _bind_modules, _inherit_modules, _resolve, tokenize
+from spikes.drift_checker.model import (
+    PROPERTY_KEYWORDS,
+    Element,
+    Token,
+    _Parser,
+    _bind_modules,
+    _inherit_modules,
+    _resolve,
+    tokenize,
+)
 
 
 def load_model_tree(model_path: Path, repo: Path) -> dict[str, Any]:
     """返回 {elements, relations}：元素树按嵌套输出，关系带解析后的全限定端点与所属模块。"""
     text = model_path.read_text(encoding="utf-8-sig")
-    parser = _Parser(tokenize(text))
+    tokens = tokenize(text)
+    parser = _Parser(tokens)
     parser.parse()
     elements = parser.elements
     _bind_modules(elements.values(), model_path.parent.resolve(), repo.resolve())
     _inherit_modules(element for element in elements.values() if element.parent is None)
 
-    descriptions = _module_descriptions(text)
+    descriptions = _element_descriptions(tokens)
     roots = [element for element in elements.values() if element.parent is None]
     return {
         "elements": [_element_tree(root, descriptions) for root in roots],
@@ -30,25 +39,72 @@ def load_model_tree(model_path: Path, repo: Path) -> dict[str, Any]:
     }
 
 
-def _module_descriptions(text: str) -> dict[str, str]:
-    """提取模块元素（link 绑定到一级目录的 domain）自身的 description。
+def _element_descriptions(tokens: list[Token]) -> dict[str, str]:
+    """基于分词流提取元素体内任意位置的 ``description``，按元素 FQN 索引。"""
+    descriptions: dict[str, str] = {}
+    pos = 0
+    total = len(tokens)
 
-    只认 ``<kind> <name> '...' {`` 的下一行、缩进更深一层的 ``description '...'``；
-    ``_Parser`` 不保留非 link 属性的值，所以这里按行补读，不干扰解析器。
-    """
-    lines = text.splitlines()
-    result: dict[str, str] = {}
-    for index, line in enumerate(lines):
-        opener = re.match(r"^(\s*)([A-Za-z_][\w]*)\s+([A-Za-z_]\w*)\s*(?:'[^']*')?\s*\{\s*$", line)
-        if not opener:
-            continue
-        indent = len(opener.group(1))
-        for follower in lines[index + 1 : index + 3]:
-            desc = re.match(r"^\s*description\s+'([^']*)'\s*$", follower)
-            if desc and len(follower) - len(follower.lstrip()) > indent:
-                result[opener.group(3)] = desc.group(1)
-                break
-    return result
+    def skip_braced(start: int) -> int:
+        depth = 1
+        idx = start + 1
+        while idx < total and depth:
+            if tokens[idx].kind == "brace":
+                depth += 1 if tokens[idx].text == "{" else -1
+            idx += 1
+        return idx
+
+    def walk_scope(idx: int, scope: str) -> int:
+        while idx < total:
+            tok = tokens[idx]
+            if tok.kind == "brace" and tok.text == "}":
+                return idx + 1
+            if tok.kind == "arrow" or (tok.kind == "word" and idx + 1 < total and tokens[idx + 1].kind == "arrow"):
+                idx = idx + 2 if tok.kind == "arrow" else idx + 3  # 跳过 [source] arrow target
+                if idx < total and tokens[idx].kind == "string":
+                    idx += 1
+                if idx < total and tokens[idx].kind == "brace" and tokens[idx].text == "{":
+                    idx = skip_braced(idx)
+                continue
+            if tok.kind == "word" and tok.text.startswith("#"):
+                idx += 1
+                continue
+            if tok.kind == "word" and scope and tok.text in PROPERTY_KEYWORDS:
+                key = tok.text
+                idx += 1
+                if key == "link" and idx < total:
+                    idx += 1
+                elif idx < total and tokens[idx].kind == "string":
+                    if key == "description":
+                        descriptions[scope] = tokens[idx].text
+                    idx += 1
+                else:
+                    while idx < total and tokens[idx].kind == "word" and tokens[idx].text not in PROPERTY_KEYWORDS:
+                        idx += 1
+                continue
+            if tok.kind == "word" and idx + 1 < total and tokens[idx + 1].kind == "word":
+                name = tokens[idx + 1].text
+                fqn = f"{scope}.{name}" if scope else name
+                idx += 2
+                if idx < total and tokens[idx].kind == "string":
+                    idx += 1
+                if idx < total and tokens[idx].kind == "brace" and tokens[idx].text == "{":
+                    idx = walk_scope(idx + 1, fqn)
+                continue
+            idx += 1
+        return idx
+
+    while pos < total:
+        tok = tokens[pos]
+        if tok.kind == "word" and tok.text == "model" and pos + 1 < total and tokens[pos + 1].kind == "brace" and tokens[pos + 1].text == "{":
+            pos = walk_scope(pos + 2, "")
+        elif pos + 1 < total and tokens[pos + 1].kind == "brace" and tokens[pos + 1].text == "{":
+            pos = skip_braced(pos + 1)
+        else:
+            line = tok.line
+            while pos < total and tokens[pos].line == line:
+                pos += 1
+    return descriptions
 
 
 def _element_tree(element: Element, descriptions: dict[str, str]) -> dict[str, Any]:
@@ -60,8 +116,8 @@ def _element_tree(element: Element, descriptions: dict[str, str]) -> dict[str, A
     }
     if element.module:
         node["module"] = element.module
-    if element.name in descriptions and element.module:
-        node["description"] = descriptions[element.name]
+    if element.fqn in descriptions and element.module:
+        node["description"] = descriptions[element.fqn]
     source_links = [link for link in element.links if not link.startswith(("http://", "https://", "mailto:"))]
     if source_links:
         node["links"] = source_links
