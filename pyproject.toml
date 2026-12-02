@@ -1,0 +1,18 @@
+[project]
+name = "archatlas"
+version = "0.0.0"
+description = "ArchAtlas: declarative living architecture maps with deterministic code verification."
+requires-python = ">=3.10"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8.0"]
+
+[tool.uv]
+# 本仓不是可安装的包：uv 只同步依赖，不构建项目本身。
+package = false
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# 让测试可以直接 import spikes.*
+pythonpath = ["."]

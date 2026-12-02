@@ -47,4 +47,10 @@
 | README.md | 现状与使用说明 | current | 维护者 / 定位、原则、非目标或仓库结构变化时 | 仓库入口：一句话定位、四大核心原则、非目标、当前阶段与目录导航；详情分别以 GLOSSARY.md 与 docs/VISION.md 为准 |
 | docs/VISION.md | 方向 | current | 规划者与维护者 / 愿景、用户故事或路线选择变化时 | 产品愿景、问题背景、6 条核心用户故事、路线 A/B 对比与 Go/No-Go 验收问题清单；提炼自 vault:raw-qa#2026-10-11，该来源仅为参考不是现行规格；路线切换须经对照实验结论支持 |
 | GLOSSARY.md | 规则与术语 | current | 维护者 / 新增或修改域术语定义时 | 共享领域词汇表（遵循 docs/agents/domain.md）：证据四层与红线、合法不确定态、核心图模型概念、路线术语；Issue 与提案中的概念命名以此为准 |
-| docs/adr/0001-evidence-layers-and-mvp-boundary.md | 设计与决策 | current | 规划者与维护者 / 证据分层、非目标或首阶段验证路线变更时 | ADR-0001：正式固化证据四层与红线、合法不确定态、非目标（不做 3D/不锁死四层/不做看板）与路线 B 优先及 Q5 反向漂移验证门槛；与 GLOSSARY.md、docs/VISION.md 对齐 |
+| spikes/drift_checker/ | 验证与观察 | exploration | 执行者 / 对账规则或 LikeC4 语法子集变化时 | 路线 B 机制 Spike：LikeC4 模型声明的跨模块关系 × 源码 AST import 的确定性对账器（observed / declared / Architecture Drift 按 GLOSSARY.md）；合成夹具上的可行性验证，不是真实仓库验收，不作为实现基准；运行与边界见 spikes/drift_checker/README.md |
+| spikes/drift_checker/README.md | 现状与使用说明 | exploration | 执行者 / 运行命令、对账规则或设计边界变化时 | Spike 的运行命令、对账规则、退出码、实测输出与设计边界（静态 AST import 事实层，非运行时追踪）；含实测得到的 LikeC4 1.61.1 语法事实 |
+| examples/mini-shop/ | 验证与观察 | reference | 执行者 / 夹具模块或 import 关系变化时 | 公开合成的多模块电商夹具（5 个模块、18 个 Python 文件，可运行），作为对账基线；改动须同步 examples/mini-shop/arch/model.c4 与 tests/test_drift_checker.py |
+| examples/mini-shop/arch/model.c4 | 设计与决策 | exploration | 执行者 / 夹具结构或允许依赖变化时 | 夹具的 LikeC4 架构模型：全部自定义元素、任意嵌套；1 个全局视图 + 2 个钻取视图；已用 LikeC4 1.61.1 的 `likec4 validate` 校验通过 |
+| tests/test_drift_checker.py | 验证与观察 | current | 执行者 / 对账器行为或夹具变化时 | 仓库现有唯一的自动化测试（15 个用例）：基线一致、只改代码、只删代码、模块内不误报、夹具端到端可运行及失败路径；入口 `uv run pytest -v` |
+| pyproject.toml | 现状与使用说明 | current | 维护者 / Python 版本或开发依赖变化时 | uv 项目定义（非打包项目，仅 pytest 开发依赖）与 pytest 配置；锁文件 uv.lock 随附，由 `uv run` / `uv lock` 生成，不手改 |
+| docs/adr/0001-evidence-layers-and-mvp-boundary.md | 设计与决策 | current | 规划者与维护者 / 证据分层、非目标或首阶段验证路线变更时 | ADR-0001：正式固化证据四层与红线、合法不确定态、非目标（不做 3D/不锁死固定层级/不做看板）与路线 B 优先及 Q5 反向漂移验证门槛；与 GLOSSARY.md、docs/VISION.md 对齐 |
