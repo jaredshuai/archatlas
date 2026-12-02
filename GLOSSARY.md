@@ -37,9 +37,9 @@
 
 | 状态 | 定义 | 使用场景 | 退出条件 |
 |---|---|---|---|
-| **`Unknown`** | 没有足够证据得出任何结论 | 新建仓库尚未分析、语言不在索引器覆盖范围、动态/框架魔法导致静态分析失效 | 出现任一层证据后转为 `Candidate`；若新证据之间相互矛盾、或证据已足但语义边界仍需人工裁决，则转为 `Needs Confirmation`；否则直接给出带层级的结论 |
+| **`Unknown`** | 没有足够证据得出任何结论 | 新建仓库尚未分析、语言不在索引器覆盖范围、动态/框架魔法导致静态分析失效 | 出现 `inferred` 提案时转为 `Candidate`；若新证据之间相互矛盾、或证据已足但语义边界仍需人工裁决，则转为 `Needs Confirmation`；若获得明确且无冲突的 `observed` / `declared` / `confirmed` 证据，则直接给出对应层级的结论 |
 | **`Candidate`** | 存在 `inferred` 提案但尚未经人确认 | 聚类产生的候选模块、LLM 建议的关系解释 | 经人 `confirm` 升为 `confirmed`，或经人 `reject` 驳回（保留为负反馈） |
-| **`Needs Confirmation`** | 地图持有一定证据，但结论的语义边界需要人来裁决 | 多层证据一致但职责归属不清；`declared` 与 `observed` 冲突形成 `Architecture Drift` 后，在人判断哪一方代表意图之前，该漂移即以此状态呈现 | 人工裁决后转为 `confirmed`（或驳回并记录），对应 `Architecture Drift` 随之关闭 |
+| **`Needs Confirmation`** | 地图持有一定证据，但结论的语义边界需要人来裁决 | 多层证据一致但职责归属不清；`declared` 与 `observed` 冲突形成 `Architecture Drift` 后，在人判断哪一方代表意图之前，该漂移即以此状态呈现 | 人工裁决后转为 `confirmed`（或驳回并记录）；若涉及 `Architecture Drift`，待对应代码或声明修改落地使 `declared` 与 `observed` 重新一致（或人工明确记录接受现状）后关闭漂移 |
 
 ### 3.1 使用原则
 
