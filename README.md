@@ -1,0 +1,48 @@
+# ArchAtlas
+
+> 面向 AI 编程的、可递归展开的 2D 工程语义地图（CAD 工程图隐喻）。
+
+ArchAtlas 把软件仓库当作需要长期维护的工程图来呈现：总图帮助人和 Agent 快速掌握主要职责与跨模块关系；任意逻辑节点都可以下钻到局部拓扑、源码位置、符号、接口、调用链等可核验的实现证据；每一条关系都能解释"它为什么存在"。
+
+产品愿景、用户故事与验证路线见 [docs/VISION.md](docs/VISION.md)；术语定义见 [GLOSSARY.md](GLOSSARY.md)。
+
+## 核心原则
+
+1. **自由深度，不锁死层级**——包含树的深度随观察范围和问题变化，不强制固定四层，也不把所有工程实体放进统一缩放等级。
+2. **顶层关系由底层证据聚合，可溯源**——总图上一条边必须能下钻到它由哪些底层关系聚合而来，直到源码位置、接口或明确的设计声明。
+3. **证据严格分层，允许 Unknown**——`observed`、`declared`、`inferred`、`confirmed` 四层互不覆盖；证据不足时合法地显示 `Unknown`、`Candidate`、`Needs Confirmation`，严禁 AI 推断覆盖人工确认。
+4. **随代码增量演化，同时服务人与 Agent**——地图随 Git 变更增量更新，未修改的实体保持稳定；同一份模型既投影为人的 2D 地图，也通过稳定接口供 Agent 查询。
+
+## 非目标
+
+- **不做 3D 地图。**
+- **不做项目管理看板。** Issue、PR 仅附着于工程实体，不构成地图的主结构。
+- **首版不自研编译器、LSP 或图数据库。** 优先复用成熟的索引器、架构模型格式、渲染与布局组件。
+- 不把"自动逆向恢复任意仓库的正确架构"当作首版必须解决的问题。
+
+## 当前阶段
+
+ArchAtlas 目前处于**产品定义与验证路线设计**阶段，尚无可运行的地图实现。
+
+当前优先验证**路线 B：声明式活地图 + 确定性漂移核验**——由 Agent 根据代码、文档与人的确认建立并持续维护架构模型，再用少量确定性检查发现"代码变了但模型没有更新"。路线 A（代码优先自动恢复）作为对照，两条路线须回答同一组 Go/No-Go 验收问题，详见 [docs/VISION.md §4](docs/VISION.md#4-验证路线对比)。
+
+## 仓库导航
+
+| 路径 | 内容 |
+|---|---|
+| [GLOSSARY.md](GLOSSARY.md) | 域术语表：证据四层、合法不确定态、核心图模型概念 |
+| [docs/VISION.md](docs/VISION.md) | 产品愿景、问题背景、核心用户故事、路线对比与 Go/No-Go 验收问题 |
+| [docs/ARTIFACTS.md](docs/ARTIFACTS.md) | 产物登记册：每个产物的状态、权威范围与替代关系 |
+| [docs/agents/](docs/agents/) | Agent 协作规则：[角色职责](docs/agents/roles.md)、[域文档布局](docs/agents/domain.md)、[Issue 跟踪](docs/agents/issue-tracker.md)、[分诊标签](docs/agents/triage-labels.md)、[多 AI 讨论章程](docs/agents/section9-discussion-protocol.md) |
+| [docs/ideas/inbox.md](docs/ideas/inbox.md) | 想法池：未立项的探索性构想 |
+| [docs/interviews/](docs/interviews/) | 访谈与研讨纪要归档入口 |
+| `docs/experiments/` | 验证实验记录（默认不入公开仓，脱敏后的结论单独发布） |
+| [AGENTS.md](AGENTS.md) | Agent 工作入口与工程纪律指针 |
+| [CODING_STANDARDS.md](CODING_STANDARDS.md) / [RELEASE.md](RELEASE.md) | 编码规范 / 提交与发版纪律 |
+| [scripts/](scripts/) | 本地工具：变更日志生成与检查、报告分层结构检查 |
+
+## 参与方式
+
+- 问题与规格通过 GitHub Issues 管理，使用 `gh` CLI 操作；分诊标签见 [docs/agents/triage-labels.md](docs/agents/triage-labels.md)。
+- 命名领域概念时使用 [GLOSSARY.md](GLOSSARY.md) 中的术语；发现术语缺口先在 Issue 中标记。
+- 提交遵循 Conventional Commits，发版纪律见 [RELEASE.md](RELEASE.md)。
