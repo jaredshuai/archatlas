@@ -1,0 +1,189 @@
+// ArchAtlas Spike：mini-web 的架构模型（LikeC4 DSL）。
+//
+// 对账约定与 examples/mini-shop/arch/model.c4 相同（详见 spikes/drift_checker/README.md）：
+//   1. link 相对本文件所在的 arch/ 目录，指向源码路径；
+//   2. link 指向 --repo 一级目录的元素是「模块」，它的所有后代元素都归属该模块；
+//   3. 两个端点分属不同模块的关系，就是一条 declared 跨模块依赖。
+//
+// 本文件已用 LikeC4 1.61.1 的 `likec4 validate` 校验通过。
+
+specification {
+  // 自定义逻辑元素：不沿用 C4 固定四层，按业务语义命名
+  element customer // 外部参与者
+  element application // 整个系统
+  element domain // 业务域：对账的模块边界
+  element service // 应用 / 领域服务
+  element repository // 只读数据访问
+  element gateway // 外部系统网关
+  element library // 共享库（无业务状态）
+  element facade // 模块的统一出口（barrel）
+}
+
+model {
+  customer shopper '顾客'
+
+  application miniweb 'Mini Web' {
+    description '最小 TypeScript 电商示例：商品目录、结算、账户三个业务域，加一个公共基础模块'
+
+    domain catalog '商品目录域' {
+      description '商品模型、定价与搜索；不依赖结算域或账户域'
+      link ../catalog
+      repository products 'Product Repository' {
+        technology 'TypeScript'
+        link ../catalog/product.ts
+      }
+      service pricing 'Pricing' {
+        technology 'TypeScript'
+        link ../catalog/pricing.ts
+      }
+      service search 'Product Search' {
+        technology 'TypeScript'
+        link ../catalog/search.ts
+      }
+
+      // 模块内关系：用于视图，不参与跨模块对账
+      search -> products 'reads products'
+      search -> pricing 'prices hits'
+    }
+
+    domain checkout '结算域' {
+      description '购物车、支付与下单；依赖商品目录的定价与账户域的地址簿'
+      link ../checkout
+      service cart 'Cart Service' {
+        technology 'TypeScript'
+        link ../checkout/cart.ts
+      }
+      gateway payment 'Payment Gateway' {
+        technology 'TypeScript'
+        link ../checkout/payment.ts
+      }
+      // order 是 LikeC4 的保留字，元素名改用 ordering
+      service ordering 'Place Order Service' {
+        technology 'TypeScript'
+        link ../checkout/order.ts
+      }
+      facade public_api 'Checkout Public API' {
+        technology 'TypeScript'
+        link ../checkout/index.ts
+      }
+
+      ordering -> cart 'totals the cart'
+      ordering -> payment 'charges'
+    }
+
+    domain account '账户域' {
+      description '客户资料、地址簿与会话；不依赖结算域或商品目录域'
+      link ../account
+      service profile 'Customer Profile' {
+        technology 'TypeScript'
+        link ../account/profile.ts
+      }
+      service addresses 'Address Book' {
+        technology 'TypeScript'
+        link ../account/addresses.ts
+      }
+      service session 'Session' {
+        technology 'TypeScript'
+        link ../account/session.ts
+      }
+
+      session -> profile 'signs in with'
+    }
+
+    domain shared '公共基础模块' {
+      description '金额、结果类型、日志与存储；不得依赖任何业务域'
+      link ../shared
+      library money 'Money' {
+        technology 'TypeScript'
+        link ../shared/money.ts
+      }
+      library result 'Result' {
+        technology 'TypeScript'
+        link ../shared/result.ts
+      }
+      library logger 'Logger' {
+        technology 'TypeScript'
+        link ../shared/logger.ts
+      }
+      library storage 'Storage' {
+        technology 'TypeScript'
+        link ../shared/storage.ts
+      }
+      facade barrel 'Shared Barrel' {
+        technology 'TypeScript'
+        link ../shared/index.ts
+      }
+    }
+
+    // 外部参与者：端点不属于任何模块，不参与对账
+    shopper -> checkout.public_api 'browses and checks out'
+
+    // ---- declared 跨模块依赖（对账范围）----
+    checkout.cart -> catalog.pricing 'prices line items' {
+      link ../checkout/cart.ts
+    }
+    checkout.cart -> catalog.products 'reads product data' {
+      link ../checkout/cart.ts
+    }
+    checkout.cart -> shared.money 'adds line totals' {
+      link ../checkout/cart.ts
+    }
+    checkout.ordering -> catalog.pricing 'totals the cart' {
+      link ../checkout/order.ts
+    }
+    checkout.ordering -> account.addresses 'ships to the default address' {
+      link ../checkout/order.ts
+    }
+    checkout.ordering -> shared.logger 'logs orders' {
+      link ../checkout/order.ts
+    }
+    checkout.payment -> shared.logger 'logs payments' {
+      link ../checkout/payment.ts
+    }
+    checkout.public_api -> shared.money 're-exports Money' {
+      link ../checkout/index.ts
+    }
+    catalog.pricing -> shared.money 'uses Money' {
+      link ../catalog/pricing.ts
+    }
+    catalog.products -> shared.result 'returns results' {
+      link ../catalog/product.ts
+    }
+    catalog.search -> shared.result 'returns results' {
+      link ../catalog/search.ts
+    }
+    account.profile -> shared.result 'returns results' {
+      link ../account/profile.ts
+    }
+    account.addresses -> shared.logger 'logs address changes' {
+      link ../account/addresses.ts
+    }
+    account.session -> shared.storage 'persists the session' {
+      link ../account/session.ts
+    }
+  }
+}
+
+views {
+  // 全局总图：展开到业务域，呈现模块间的依赖全貌
+  view index {
+    title 'Mini Web 全局总图'
+    include *
+    include miniweb.*
+    autoLayout TopBottom
+  }
+
+  // 结算域钻取：保留与商品目录、账户、公共模块的外部联系
+  view checkout of checkout {
+    title '结算域钻取'
+    include *
+    autoLayout LeftRight
+  }
+
+  // 商品目录域钻取：保留来自结算域的调用与对 shared 的依赖
+  view catalog of catalog {
+    title '商品目录域钻取'
+    include *
+    autoLayout LeftRight
+  }
+}
