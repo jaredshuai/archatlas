@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import Any
 
 from spikes.drift_checker.model import ModelError, load_declared
-from spikes.drift_checker.observed import extract_observed
+from spikes.drift_checker.observed import SourceError, extract_observed
 from spikes.drift_checker.report import Report, reconcile
 
 PROTOCOL_VERSION = "2025-06-18"
@@ -50,7 +50,7 @@ def _reconcile(repo: Path, model: Path) -> Report:
     try:
         declared = load_declared(model, repo)
         observed = extract_observed(repo)
-    except (OSError, SyntaxError, ModelError) as exc:
+    except (OSError, UnicodeError, SyntaxError, ModelError, SourceError) as exc:
         raise ToolError(f"对账没有完成：{exc}") from exc
     return reconcile(repo.as_posix(), model.as_posix(), declared, observed)
 
@@ -129,13 +129,17 @@ def _edge_summary(edge: dict[str, Any]) -> dict[str, Any]:
 
 def _tool_overview(repo: Path, model: Path) -> dict[str, Any]:
     report = _reconcile(repo, model)
+    all_edges = sorted(
+        (*report.matched, *report.undeclared_dependency, *report.missing_in_code),
+        key=lambda edge: (edge.source, edge.target),
+    )
     return {
         "repo": report.repo,
         "model": report.model,
         "modules": list(report.modules),
         "summary": report.summary(),
         "has_drift": report.has_drift,
-        "edges": [_edge_summary(edge.to_dict()) for edge in (*report.matched, *report.undeclared_dependency, *report.missing_in_code)],
+        "edges": [_edge_summary(edge.to_dict()) for edge in all_edges],
     }
 
 
@@ -174,6 +178,12 @@ def _tool_check_drift(repo: Path, model: Path) -> dict[str, Any]:
     return _reconcile(repo, model).to_dict()
 
 
+_TOOL_ALLOWED_KEYS = {
+    "get_architecture_overview": frozenset({"repo", "model"}),
+    "get_module_context": frozenset({"repo", "model", "module"}),
+    "check_drift": frozenset({"repo", "model"}),
+}
+
 _TOOL_IMPLEMENTATIONS = {
     "get_architecture_overview": lambda repo, model, arguments: _tool_overview(repo, model),
     "get_module_context": lambda repo, model, arguments: _tool_module_context(repo, model, arguments["module"]),
@@ -185,6 +195,9 @@ def _call_tool(name: str, arguments: dict[str, Any]) -> dict[str, Any]:
     """执行工具，返回 MCP result 对象；业务错误以 isError 返回。"""
     if name not in _TOOL_IMPLEMENTATIONS:
         return _tool_result({"error": f"未知工具：{name!r}"}, is_error=True)
+    unexpected = sorted(set(arguments) - _TOOL_ALLOWED_KEYS[name])
+    if unexpected:
+        return _tool_result({"error": f"存在未声明的额外参数：{', '.join(unexpected)}"}, is_error=True)
     try:
         repo, model = _repo_and_model(arguments)
         result = _TOOL_IMPLEMENTATIONS[name](repo, model, arguments)
@@ -210,13 +223,19 @@ def handle_message(request: dict[str, Any]) -> list[dict[str, Any]]:
     """处理一条 JSON-RPC 消息，返回需要写回的响应列表（通知返回空列表）。"""
     if not isinstance(request, dict):
         return [_error(None, _INVALID_REQUEST, "请求必须是 JSON 对象")]
-    method = request.get("method")
     request_id = request.get("id")
     is_notification = "id" not in request
+    if request.get("jsonrpc") != "2.0":
+        return [] if is_notification else [_error(request_id, _INVALID_REQUEST, "jsonrpc 必须是 '2.0'")]
+    method = request.get("method")
     if not isinstance(method, str):
-        return [_error(request_id, _INVALID_REQUEST, "缺少 method")]
+        return [] if is_notification else [_error(request_id, _INVALID_REQUEST, "缺少 method")]
 
+    if method == "notifications/initialized" or method.startswith("notifications/"):
+        return []  # 通知不回响应
     if method == "initialize":
+        if is_notification:
+            return []
         return [
             {
                 "jsonrpc": "2.0",
@@ -228,25 +247,24 @@ def handle_message(request: dict[str, Any]) -> list[dict[str, Any]]:
                 },
             }
         ]
-    if method == "notifications/initialized" or method.startswith("notifications/"):
-        return []  # 通知不回响应
     if method == "ping":
-        return [{"jsonrpc": "2.0", "id": request_id, "result": {}}]
+        return [] if is_notification else [{"jsonrpc": "2.0", "id": request_id, "result": {}}]
     if method == "tools/list":
-        return [{"jsonrpc": "2.0", "id": request_id, "result": {"tools": tools()}}]
+        return [] if is_notification else [{"jsonrpc": "2.0", "id": request_id, "result": {"tools": tools()}}]
     if method == "tools/call":
         params = request.get("params") or {}
         if not isinstance(params, dict):
-            return [_error(request_id, _INVALID_PARAMS, "params 必须是对象")]
+            return [] if is_notification else [_error(request_id, _INVALID_PARAMS, "params 必须是对象")]
         name = params.get("name")
         if not isinstance(name, str):
-            return [_error(request_id, _INVALID_PARAMS, "params.name 必须是字符串")]
+            return [] if is_notification else [_error(request_id, _INVALID_PARAMS, "params.name 必须是字符串")]
         arguments = params.get("arguments")
         if arguments is None:
             arguments = {}
         if not isinstance(arguments, dict):
-            return [_error(request_id, _INVALID_PARAMS, "params.arguments 必须是对象")]
-        return [{"jsonrpc": "2.0", "id": request_id, "result": _call_tool(name, arguments)}]
+            return [] if is_notification else [_error(request_id, _INVALID_PARAMS, "params.arguments 必须是对象")]
+        result = _call_tool(name, arguments)
+        return [] if is_notification else [{"jsonrpc": "2.0", "id": request_id, "result": result}]
     if is_notification:
         return []
     return [_error(request_id, _METHOD_NOT_FOUND, f"未知方法：{method!r}")]

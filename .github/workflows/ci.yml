@@ -1,7 +1,7 @@
 name: CI
 
 # 每个 PR 与 push 到 main 都跑三道门：测试、基线漂移自检、公开仓脱敏守卫。
-# 任一失败即阻止合并；drift_checker 在基线夹具上有漂移时退出码为 2。
+# 任一失败即标记检查失败（配合分支保护 required check 可阻止合并）；drift_checker 在基线夹具上有漂移时退出码为 2。
 
 on:
   push:
@@ -28,13 +28,15 @@ jobs:
           python-version: "3.12"
 
       - name: Sync environment
-        run: uv sync
+        run: uv sync --locked
 
       - name: Run tests
         run: uv run pytest -v
 
       - name: Drift baseline self-check
-        run: uv run python -m spikes.drift_checker --repo examples/mini-shop --model examples/mini-shop/arch/model.c4
+        run: |
+          uv run python -m spikes.drift_checker --repo examples/mini-shop --model examples/mini-shop/arch/model.c4
+          uv run python -m spikes.drift_checker --repo examples/mini-web --model examples/mini-web/arch/model.c4
 
       - name: Public leak guard
         run: uv run python scripts/check_public_leaks.py

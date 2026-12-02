@@ -15,8 +15,8 @@ uv run python -m spikes.atlas_mcp
 
 服务从 stdin 读取 JSON-RPC 2.0 消息，向 stdout 按行写出响应；stderr 留给诊断。入站消息支持两种分帧，可混用：
 
-- `Content-Length: <字节数>\r\n\r\n<body>`（MCP stdio 规范写法；长度按**字节**计）；
-- 按行一条 JSON（便于手工调试与测试）。
+- 按行一条 JSON（MCP `2025-06-18` stdio 规范写法）；
+- `Content-Length: <字节数>\r\n\r\n<body>`（可选兼容写法；长度按**字节**计，含多字节字符时按字节切分）。
 
 出站统一按行一条 JSON。
 
@@ -39,7 +39,7 @@ uv run python -m spikes.atlas_mcp
 
 | 参数 | 类型 | 说明 |
 |---|---|---|
-| `repo` | string | 源码根目录；必须已存在，其一级目录即模块 |
+| `repo` | string | 源码根目录；必须已存在，模块边界由模型中 `link` 指向其一级目录的元素决定 |
 | `model` | string | LikeC4 模型文件（`.c4`）；必须已存在 |
 
 路径相对于服务进程的工作目录。`repo` 不是目录或 `model` 不是文件时返回 `isError: true`，不会猜测或回退到其他路径。
@@ -108,6 +108,11 @@ uv run python -m spikes.atlas_mcp
 
 | 字段 | 含义 |
 |---|---|
+| `scope` | 对账范围（MCP 工具默认全量 `"full"`） |
+| `checked_modules[]` | 本次核验出边的模块列表 |
+| `skipped_modules[]` | 未参与本次核验的模块（全量模式下为空） |
+| `changed_files[]` | 增量触发变更文件（全量模式下为空） |
+| `fallback_reason` | 增量退回全量时的原因（全量模式下为 `null`） |
 | `matched[]` | declared 与 observed 一致的边 |
 | `undeclared_dependency[]` | 代码里存在、模型未声明；每条带 `observed` `file:line` |
 | `missing_in_code[]` | 模型声明了、代码未观测到；每条带 `declared` 模型行号 |
@@ -154,4 +159,4 @@ uv run python -m spikes.atlas_mcp
 |---|---|
 | [__main__.py](__main__.py) | 入口与 stdio 分帧（按字节处理 `Content-Length`） |
 | [server.py](server.py) | 消息分发、工具 schema 与三个工具的实现 |
-| [../../tests/test_atlas_mcp.py](../../tests/test_atlas_mcp.py) | 18 个用例：握手与发现、三个工具语义、路径边界、子进程真实链路、只读保证 |
+| [../../tests/test_atlas_mcp.py](../../tests/test_atlas_mcp.py) | 22 个用例：握手与发现、三个工具语义、协议校验、路径边界、子进程真实链路（含多字节 UTF-8）、只读保证 |

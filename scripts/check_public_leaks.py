@@ -34,6 +34,11 @@ PATTERNS: list[tuple[str, re.Pattern[str], str]] = [
         "AWS Access Key ID",
     ),
     (
+        "aws-secret-key",
+        re.compile(r"(?i)\baws_secret_access_key\b\s*[:=]\s*['\"]?[A-Za-z0-9/+=]{40}(?![A-Za-z0-9/+=])"),
+        "AWS Secret Access Key 赋值",
+    ),
+    (
         "openai-style-key",
         re.compile(r"\bsk-[A-Za-z0-9_-]{20,}\b"),
         "OpenAI 风格 API Key",
@@ -55,38 +60,72 @@ PATTERNS: list[tuple[str, re.Pattern[str], str]] = [
     ),
 ]
 
-# 二进制或不需要扫描的扩展名
-SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".lock", ".woff", ".woff2", ".ttf"}
+# 二进制或不需要扫描的扩展名（保留 .lock 等纯文本锁文件参与扫描）
+SKIP_SUFFIXES = {".png", ".jpg", ".jpeg", ".gif", ".ico", ".pdf", ".zip", ".woff", ".woff2", ".ttf"}
 
 
-def tracked_files() -> list[Path]:
+def tracked_files(repo_root: Path = REPO_ROOT) -> list[Path]:
+    """列出仓库内所有 git 跟踪文件路径。"""
     output = subprocess.run(
-        ["git", "ls-files", "-z"], cwd=REPO_ROOT, capture_output=True, check=True
+        ["git", "ls-files", "-z"], cwd=repo_root, capture_output=True, check=True
     ).stdout
-    return [REPO_ROOT / entry.decode("utf-8") for entry in output.split(b"\0") if entry]
+    return [repo_root / entry.decode("utf-8") for entry in output.split(b"\0") if entry]
 
 
-def main() -> int:
+def scan_text(text: str, rel_path: str) -> list[str]:
+    """按通用敏感模式扫描单个文本，仅返回位置与模式名，不回显敏感值。"""
     findings: list[str] = []
+    for name, pattern, description in PATTERNS:
+        for match in pattern.finditer(text):
+            line = text.count("\n", 0, match.start()) + 1
+            findings.append(f"{rel_path}:{line}  [{name}] {description}")
+    return findings
+
+
+def scan_repo(
+    repo_root: Path = REPO_ROOT,
+    exclude_paths: set[Path] | None = None,
+) -> tuple[int, list[str], list[str]]:
+    """扫描仓库内所有跟踪文件，返回 (已扫描数, 命中列表, 读取错误列表)。"""
+    excluded = {SELF} if exclude_paths is None else exclude_paths
+    findings: list[str] = []
+    errors: list[str] = []
     scanned = 0
-    for path in tracked_files():
-        if path == SELF or path.suffix.lower() in SKIP_SUFFIXES or not path.is_file():
+    for path in tracked_files(repo_root):
+        resolved = path.resolve()
+        if resolved in excluded or path.suffix.lower() in SKIP_SUFFIXES:
+            continue
+        rel_path = path.relative_to(repo_root).as_posix()
+        try:
+            raw = path.read_bytes()
+        except OSError as exc:
+            errors.append(f"{rel_path}: 读取失败（{exc}）")
             continue
         try:
-            text = path.read_text(encoding="utf-8")
-        except (UnicodeDecodeError, OSError):
-            continue
+            text = raw.decode("utf-8")
+        except UnicodeDecodeError:
+            text = raw.decode("utf-8", errors="replace")
         scanned += 1
-        for name, pattern, description in PATTERNS:
-            for match in pattern.finditer(text):
-                line = text.count("\n", 0, match.start()) + 1
-                # 报告位置与模式名，不回显匹配到的敏感值本身
-                findings.append(f"{path.relative_to(REPO_ROOT).as_posix()}:{line}  [{name}] {description}")
+        findings.extend(scan_text(text, rel_path))
+    return scanned, findings, errors
 
-    if findings:
-        print(f"脱敏守卫失败：{len(findings)} 处命中（扫描 {scanned} 个文件）", file=sys.stderr)
-        for item in findings:
-            print(f"  - {item}", file=sys.stderr)
+
+def main(repo_root: Path = REPO_ROOT) -> int:
+    try:
+        scanned, findings, errors = scan_repo(repo_root)
+    except subprocess.CalledProcessError as exc:
+        print(f"脱敏守卫失败：无法列出 git 跟踪文件（{exc}）", file=sys.stderr)
+        return 1
+
+    if errors or findings:
+        if errors:
+            print(f"脱敏守卫失败：{len(errors)} 个文件读取失败（拒绝 fail-open）", file=sys.stderr)
+            for item in errors:
+                print(f"  - {item}", file=sys.stderr)
+        if findings:
+            print(f"脱敏守卫失败：{len(findings)} 处命中（扫描 {scanned} 个文件）", file=sys.stderr)
+            for item in findings:
+                print(f"  - {item}", file=sys.stderr)
         return 1
     print(f"脱敏守卫通过：扫描 {scanned} 个跟踪文件，零命中")
     return 0

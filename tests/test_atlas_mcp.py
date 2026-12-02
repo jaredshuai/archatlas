@@ -184,8 +184,70 @@ def test_check_drift_reports_injected_undeclared_dependency_with_file_line(tmp_p
 def test_check_drift_returns_full_report_shape():
     data = payload(call("check_drift", fixture_args()))
 
-    assert set(data) == {"repo", "model", "modules", "summary", "has_drift", "matched", "undeclared_dependency", "missing_in_code", "not_reconciled"}
+    assert set(data) == {
+        "repo",
+        "model",
+        "scope",
+        "checked_modules",
+        "skipped_modules",
+        "changed_files",
+        "fallback_reason",
+        "modules",
+        "summary",
+        "has_drift",
+        "matched",
+        "undeclared_dependency",
+        "missing_in_code",
+        "not_reconciled",
+    }
+    assert data["scope"] == "full"
     assert data["not_reconciled"]  # 外部参与者与模块内关系列入 not_reconciled 而非静默丢弃
+
+
+def test_overview_edges_are_sorted_globally_with_drift(tmp_path):
+    repo = copy_fixture(tmp_path)
+    # 注入 inventory -> payments 违规边；按字典序应排在 matched 边之间而非全部 matched 之后
+    insert_lines_after_last_import(repo / "inventory" / "stock.py", ["from payments.gateway import PaymentGateway"])
+
+    data = payload(call("get_architecture_overview", {"repo": str(repo), "model": str(model_of(repo))}))
+    pairs = [(edge["source"], edge["target"]) for edge in data["edges"]]
+    assert pairs == sorted(pairs)
+    assert ("inventory", "payments") in pairs
+
+
+def test_notifications_and_jsonrpc_version_validation():
+    assert server.handle_message({"jsonrpc": "2.0", "method": "ping"}) == []
+    assert server.handle_message({"jsonrpc": "2.0", "method": "tools/list"}) == []
+    assert server.handle_message(
+        {"jsonrpc": "2.0", "method": "tools/call", "params": {"name": "ping", "arguments": {}}}
+    ) == []
+
+    (bad_version,) = server.handle_message({"jsonrpc": "1.0", "id": 9, "method": "ping"})
+    assert bad_version["error"]["code"] == -32600
+    (missing_version,) = server.handle_message({"id": 10, "method": "ping"})
+    assert missing_version["error"]["code"] == -32600
+
+
+def test_extra_unknown_arguments_return_is_error():
+    result = call("get_architecture_overview", {**fixture_args(), "extra": 123})
+
+    assert result["isError"] is True
+    assert "extra" in payload(result)["error"]
+
+
+def test_non_utf8_model_and_broken_ts_source_return_is_error(tmp_path):
+    repo = copy_fixture(tmp_path)
+    model_of(repo).write_bytes(b"\xff\xfe\x00\x00invalid")
+    bad_model = call("check_drift", {"repo": str(repo), "model": str(model_of(repo))})
+    assert bad_model["isError"] is True
+    assert "对账没有完成" in payload(bad_model)["error"]
+
+    repo2 = copy_fixture(tmp_path / "js")
+    bad_ts = repo2 / "orders" / "broken.ts"
+    bad_ts.write_text("import { x } from '../payments/x\n", encoding="utf-8")  # 未闭合字符串触发 SourceError
+    bad_source = call("check_drift", {"repo": str(repo2), "model": str(model_of(repo2))})
+    assert bad_source["isError"] is True
+    assert "对账没有完成" in payload(bad_source)["error"]
 
 
 # ---- 路径安全边界 ----
@@ -228,7 +290,8 @@ def test_unknown_tool_name_is_a_tool_error():
 
 
 def frame(message: dict) -> bytes:
-    body = json.dumps(message).encode("utf-8")
+    # 显式关闭 ASCII 转义，让中文等非 ASCII 字符按真实 UTF-8 多字节输出
+    body = json.dumps(message, ensure_ascii=False).encode("utf-8")
     return b"Content-Length: %d\r\n\r\n%s" % (len(body), body)
 
 
@@ -237,14 +300,16 @@ def test_stdio_subprocess_round_trip_with_content_length_and_line_framing(tmp_pa
     insert_lines_after_last_import(repo / "inventory" / "stock.py", ["from payments.gateway import PaymentGateway"])
     arguments = {"repo": str(repo), "model": str(model_of(repo))}
     framed = [
-        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
+        {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"clientInfo": {"name": "中文测试客户端"}}},
         {"jsonrpc": "2.0", "method": "notifications/initialized"},
         {"jsonrpc": "2.0", "id": 2, "method": "tools/list"},
         {"jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": {"name": "check_drift", "arguments": arguments}},
+        # 含多字节中文字符的 Content-Length 帧：按字符数读取会截断并破坏后续按行 JSON
+        {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "get_module_context", "arguments": {**arguments, "module": "不存在的中文模块"}}},
     ]
-    last = {"jsonrpc": "2.0", "id": 4, "method": "tools/call", "params": {"name": "get_module_context", "arguments": {**arguments, "module": "payments"}}}
-    # 前 4 条用 Content-Length 分帧，最后一条用按行 JSON：两种分帧在同一连接里混用
-    stdin = b"".join(frame(request) for request in framed) + (json.dumps(last) + "\n").encode("utf-8")
+    last = {"jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": {"name": "get_module_context", "arguments": {**arguments, "module": "payments"}}}
+    # 前 5 条用 Content-Length 分帧（含非 ASCII 多字节字符），最后一条用按行 JSON：两种分帧在同一连接里混用
+    stdin = b"".join(frame(request) for request in framed) + (json.dumps(last, ensure_ascii=False) + "\n").encode("utf-8")
 
     # 用字节模式写入：Content-Length 是字节数，文本模式会改写换行导致帧长不符
     process = subprocess.run(
@@ -259,7 +324,7 @@ def test_stdio_subprocess_round_trip_with_content_length_and_line_framing(tmp_pa
     assert process.stderr == b""
     messages = [json.loads(line) for line in process.stdout.decode("utf-8").splitlines()]
     by_id = {message["id"]: message for message in messages}
-    assert [message["id"] for message in messages] == [1, 2, 3, 4]  # 通知没有响应
+    assert [message["id"] for message in messages] == [1, 2, 3, 4, 5]  # 通知没有响应
     assert by_id[1]["result"]["serverInfo"]["name"] == "archatlas-mcp"
     assert [tool["name"] for tool in by_id[2]["result"]["tools"]] == TOOL_NAMES
     drift = by_id[3]["result"]["structuredContent"]
@@ -270,13 +335,22 @@ def test_stdio_subprocess_round_trip_with_content_length_and_line_framing(tmp_pa
     assert evidence["statement"] == "from payments.gateway import PaymentGateway"
     # 注入的 import 行号与副本源码逐行核对
     assert (repo / evidence["file"]).read_text(encoding="utf-8").splitlines()[evidence["line"] - 1].strip() == evidence["statement"]
-    payments = by_id[4]["result"]["structuredContent"]
+    assert by_id[4]["result"]["isError"] is True
+    assert "不存在的中文模块" in by_id[4]["result"]["structuredContent"]["error"]
+    payments = by_id[5]["result"]["structuredContent"]
     assert payments["module"] == "payments"
     assert [(edge["source"], edge["status"]) for edge in payments["incoming"]] == [("orders", "matched"), ("inventory", "undeclared_dependency")]
 
 
-def test_stdio_subprocess_survives_malformed_json_and_answers_next_request():
-    stdin = b'{"jsonrpc": "2.0", "id": "broken"\n' + (json.dumps({"jsonrpc": "2.0", "id": 7, "method": "ping"}) + "\n").encode("utf-8")
+def test_stdio_subprocess_survives_malformed_json_invalid_utf8_and_non_object_lines():
+    bad_utf8_body = b"\xff\xfe\xfd"
+    bad_utf8_frame = b"Content-Length: %d\r\n\r\n%s" % (len(bad_utf8_body), bad_utf8_body)
+    stdin = (
+        b'{"jsonrpc": "2.0", "id": "broken"\n'
+        + bad_utf8_frame
+        + b"[]\n"
+        + (json.dumps({"jsonrpc": "2.0", "id": 7, "method": "ping"}) + "\n").encode("utf-8")
+    )
 
     process = subprocess.run(
         [sys.executable, "-m", "spikes.atlas_mcp"],
@@ -289,7 +363,9 @@ def test_stdio_subprocess_survives_malformed_json_and_answers_next_request():
     assert process.returncode == 0
     messages = [json.loads(line) for line in process.stdout.decode("utf-8").splitlines()]
     assert messages[0]["error"]["code"] == -32700
-    assert messages[1] == {"jsonrpc": "2.0", "id": 7, "result": {}}
+    assert messages[1]["error"]["code"] == -32700
+    assert messages[2]["error"]["code"] == -32600
+    assert messages[3] == {"jsonrpc": "2.0", "id": 7, "result": {}}
 
 
 # ---- 只读保证：工具调用不改动任何输入文件 ----

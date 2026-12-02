@@ -3,18 +3,34 @@ from __future__ import annotations
 
 import json
 import sys
+from collections.abc import Iterator
 from typing import Any
 
 from .server import handle_message
 
 
-def _read_frames(binary: Any) -> Any:
-    """逐条产出 stdin 里的 JSON 文本（已解码）。
+class _TextAsBinary:
+    """在测试或宿主传入无 .buffer 的文本 stdin 时，按 UTF-8 转成字节接口。"""
+
+    def __init__(self, text_stream: Any) -> None:
+        self._stream = text_stream
+
+    def readline(self) -> bytes:
+        line = self._stream.readline()
+        return line.encode("utf-8") if isinstance(line, str) else line
+
+    def read(self, size: int = -1) -> bytes:
+        chunk = self._stream.read(size)
+        return chunk.encode("utf-8") if isinstance(chunk, str) else chunk
+
+
+def _read_frames(binary: Any) -> Iterator[bytes]:
+    """逐条产出 stdin 里的原始帧字节。
 
     支持两种分帧，可混用：
-    - ``Content-Length: N\\r\\n\\r\\n<body>``（MCP stdio 规范写法）。N 是**字节数**，
+    - 按行一条 JSON（MCP 2025-06-18 stdio 标准分帧，任意非 Content-Length 非空行均送交解析）；
+    - ``Content-Length: N\\r\\n\\r\\n<body>``（可选兼容模式）。N 是**字节数**，
       所以 body 必须按字节读取再解码；若按字符数读取，含多字节字符的消息会读错位。
-    - 按行一条 JSON（便于手工调试与测试）。
     """
     while True:
         line = binary.readline()
@@ -23,20 +39,20 @@ def _read_frames(binary: Any) -> Any:
         stripped = line.strip()
         if not stripped:
             continue  # 帧之间的空行
-        if stripped[:1] == b"{":
-            yield stripped.decode("utf-8")  # 按行 JSON：整行就是一条消息
-            continue
         if stripped.lower().startswith(b"content-length:"):
             try:
                 length = int(stripped.split(b":", 1)[1].strip())
             except ValueError:
                 continue
+            if length < 0:
+                continue
             while True:  # 跳到头部结束的空行
                 blank = binary.readline()
                 if not blank or not blank.strip():
                     break
-            body = binary.read(length)  # 按字节读，与 Content-Length 口径一致
-            yield body.decode("utf-8")
+            yield binary.read(length)  # 按字节读，与 Content-Length 口径一致
+            continue
+        yield stripped
 
 
 def _write_message(stream: Any, message: dict[str, Any]) -> None:
@@ -48,9 +64,16 @@ def main() -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
     # 入站按字节处理：Content-Length 是字节数，不能经过按字符计数的文本层
-    binary = sys.stdin.buffer if hasattr(sys.stdin, "buffer") else sys.stdin
-    for text in _read_frames(binary):
-        text = text.strip()
+    binary = sys.stdin.buffer if hasattr(sys.stdin, "buffer") else _TextAsBinary(sys.stdin)
+    for raw_frame in _read_frames(binary):
+        try:
+            text = raw_frame.decode("utf-8").strip()
+        except UnicodeDecodeError as exc:
+            _write_message(
+                sys.stdout,
+                {"jsonrpc": "2.0", "id": None, "error": {"code": -32700, "message": f"Parse error: {exc}"}},
+            )
+            continue
         if not text:
             continue
         try:
