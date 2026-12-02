@@ -20,3 +20,6 @@ node_modules/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# 生成的离线地图 HTML：本地临时产物，不入库
+dist/
