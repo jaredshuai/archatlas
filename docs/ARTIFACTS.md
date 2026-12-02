@@ -58,3 +58,8 @@
 | tests/test_mutations.py | 验证与观察 | current | 执行者 / 对账规则、增量语义或任一夹具变化时 | 临时 git 仓库里的受控变更测试（31 个用例）：11 类演进场景在 Python 与 TS 夹具上各验证一遍，全量与增量结论一致、无假绿；含「删除整个模块不得假绿」与 Python 命名空间包增量回退的回归用例 |
 | pyproject.toml | 现状与使用说明 | current | 维护者 / Python 版本或开发依赖变化时 | uv 项目定义（非打包项目，仅 pytest 开发依赖）与 pytest 配置；锁文件 uv.lock 随附，由 `uv run` / `uv lock` 生成，不手改 |
 | docs/adr/0001-evidence-layers-and-mvp-boundary.md | 设计与决策 | current | 规划者与维护者 / 证据分层、非目标或首阶段验证路线变更时 | ADR-0001：正式固化证据四层与红线、合法不确定态、非目标（不做 3D/不锁死固定层级/不做看板）与路线 B 优先及 Q5 反向漂移验证门槛；与 GLOSSARY.md、docs/VISION.md 对齐 |
+| .github/workflows/ci.yml | 验证与观察 | current | 维护者 / 门禁步骤、Python 版本或触发条件变化时 | GitHub Actions 持续验证门禁：push 到 main 与所有 pull_request 触发，使用 `uv sync --locked` 依次运行 pytest、基线漂移自检（mini-shop 与 mini-web 零漂移）与公开仓脱敏守卫；任一失败标记检查失败（配合分支保护可阻止合并） |
+| scripts/check_public_leaks.py | 验证与观察 | current | 维护者 / 脱敏规则或忽略扩展名变化时 | 公开仓脱敏守卫：使用通用正则扫描 git 跟踪文本文件（含 `.lock`），检测 RFC1918 私网 IP、GitHub/AWS/OpenAI/Slack 凭据、PEM 私钥与 `*-vault` URL；不回显敏感原文，读取异常 fail-closed |
+| tests/test_public_leaks.py | 验证与观察 | current | 执行者 / 脱敏守卫规则变化时 | 脱敏守卫的自动化测试（5 个用例）：真实仓零命中且覆盖 `uv.lock`、全部合成探针命中且不回显原文、`.lock` 检出、非 UTF-8 文本不跳过、读取错误 fail-closed |
+| spikes/atlas_mcp/ | 验证与观察 | exploration | 执行者 / 工具 schema、分帧方式或只读边界变化时 | 最小只读 MCP Server Spike：把 spikes/drift_checker 封装为 stdio JSON-RPC 2.0 的 3 个只读工具（get_architecture_overview / get_module_context / check_drift），纯标准库实现；为 Agent A/B 对照实验准备查询接口，不是实现基准；运行、入参出参见 spikes/atlas_mcp/README.md |
+| tests/test_atlas_mcp.py | 验证与观察 | current | 执行者 / MCP 工具行为或协议面变化时 | MCP Server 的自动化测试（22 个用例）：initialize 与 tools/list 的 schema、三个工具在夹具与注入漂移副本上的语义、协议与参数校验、路径安全边界、子进程 stdio 真实链路（含多字节 Content-Length 与按行 JSON 混用）、只读保证；入口 `uv run pytest -v` |
