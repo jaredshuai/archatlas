@@ -1,0 +1,21 @@
+# 私有材料派生的实验产物：整个目录不入公开仓。
+# 确需公开的单项先过脱敏自检，再 `git add -f`。
+docs/experiments/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Node
+node_modules/
+
+# 本地环境与密钥
+.env
+.env.*
+
+# 编辑器与系统
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db

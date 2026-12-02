@@ -1,0 +1,46 @@
+<!-- lazypack:start block=artifacts-register src=DECISIONS.md@0.7.0 gen=743fede224a031e1 input=23570a477e1ec2b4 fp=59169a5ea203ceac -->
+# 产物登记册 (ARTIFACTS)
+
+> 派生自 lazypack-discipline 固定层 DECISIONS.md@0.7.0（依据 lazypack-setup 内置快照编译，来源内容标识: 6f537b1ef390cbbfa9cea245fc615cb5f727fe2b；离线事实源查阅 lazypack-setup/references/DECISIONS.md）§4。
+> 原则：一个东西只有一个家；能推导出来的不手写；有生命周期的写清何时死。
+
+## 1. 产物状态词与流转规则
+
+| 状态词 | 含义 | 流转约束 |
+|---|---|---|
+| `current` | 当前唯一的现行有效基准 | **在同一主题/用途的权威范围内全局唯一**（不同 feature 规格或多项有效 ADR 可各自主管对应主题的 current）。经明确确认存在替代关系的新产物标为 `current` 时，被替代旧产物方可标记为 `superseded` 并互指；未确认替代关系的不自动假定废弃 |
+| `reference` | 外部素材、外部规范、参考设计 | 永久作为参照依据 |
+| `exploration` | 探索方案、对比调研 | 仅供比对，不作为实现基准 |
+| `superseded` | 已废弃或被取代的旧产物 | 状态变化本身不构成文件移动或删除授权；按材料类型、保留目的、有效引用及四步关卡（确认替代、核查引用、安全封存、登记更新）处理；setup 首期保持原位保留（preserve-existing），不执行自动 `git mv` 物理迁移；登记行同步更新互指新产物 |
+| `pipeline` | 由源文件生成的派生品（图标、数据） | 登记源与生成器命令；严禁手工修改派生文件，重新运行 pipeline 生成 |
+| `wip` | 正在编写或设计中的未决草案 | 完成后裁决为 `current` 或归档 |
+
+> [!IMPORTANT]
+> **未登记产物视为未决**：册上查不到的产物，先向维护者核实，严禁按文件名或创建日期猜测新旧！
+
+## 2. 现存产物登记表
+
+| 产物相对路径 | 类别 | 状态 | 来源/对应票/ADR | 说明 |
+|---|---|---|---|---|
+| docs/agents/issue-tracker.md | 任务跟踪 | current | Matt Pocock setup | GitHub Issues，经前置核验有效；本目录未绑定 remote |
+| CODING_STANDARDS.md | 编码规范 | current | DECISIONS.md@0.7.0 | setup 派生编码标准 |
+| RELEASE.md | 发版规范 | current | DECISIONS.md@0.7.0 | 固定纪律已编译；项目打包方案未选定 |
+| docs/agents/roles.md | 角色映射 | current | DECISIONS.md@0.7.0 | 已安装证据与调用验证分列；私有原文未绑定 |
+<!-- lazypack:end block=artifacts-register -->
+
+## 3. 项目自选材料与存量文档登记（非受管协作区）
+
+> 本区由团队与 Agent 协同维护，位于受管托管区外部。遵循保留既有模式（preserve-existing），登记已存在各逻辑区域的实际原件、探索性想法池、访谈纪要归档或外部参考素材。八大逻辑区域（方向、需求与验收、设计与决策、规则与术语、工作与进度、现状与使用说明、验证与观察、来源材料）为逻辑导航，不强制预建八个物理目录。支持 path#anchor 细粒度定位；setup 重跑保持本区已有手工排版与字节不变：
+
+| 产物相对路径 / 锚点 | 逻辑区域 | 状态 | 维护者 / 更新触发 | 来源 / 替代关系 / 依据说明 |
+|---|---|---|---|---|
+| docs/agents/domain.md | 规则与术语 | current | 规划者 / 域文档布局或读取规则变化时 | Matt setup 已确认的 single-context 消费规则；原位保留 |
+| docs/agents/triage-labels.md | 工作与进度 | current | 维护者 / tracker 标签映射变化时 | Matt setup 已确认的五个 triage 标签；原位保留 |
+| docs/agents/section9-discussion-protocol.md | 规则与术语 | reference | 维护者 / 上游规程更新时 | 随包原样复制；与固定层差异按 roles.md 项目层说明处理 |
+| docs/ideas/inbox.md | 来源材料 | exploration | 规划者 / 未立项构想产生或流转时 | 本次经确认启用的非受管想法池种子，不是已批准任务 |
+| docs/interviews/README.md | 来源材料 | reference | 规划者 / 真实研讨纪要入档时 | 纪要检索入口；不自动批准全部子文件，本次无实际纪要 |
+| scripts/changelog.mjs | 现状与使用说明 | current | 维护者 / 明确批准更新本地工具时 | 随包非受管副本；手动 init/check/release，未接 Hook 或 CI |
+| scripts/check_report_layers.mjs | 验证与观察 | current | 执行者与审查者 / 实施票交付报告核验时 | 随包非受管结构检查器；复制不代表报告已核验或业务验收通过 |
+| CHANGELOG.md | 现状与使用说明 | pipeline | 书记员 / 发版时由提交生成版本区段 | 由 node scripts/changelog.mjs init 播种；本次仅 Unreleased 骨架，无版本区段 |
+| vault:raw-qa | 来源材料 | reference | 维护者 / 私有仓权限或归档目标变化时 | 私有来源仓的安全别名；公开仓只记别名，不记仓库地址与提交号。2026-10-12 已创建、克隆并上传首批材料；远程 PRIVATE 已核验；实际写入仍按 session-authorized 逐会话授权 |
+| vault:raw-qa#2026-10-11 | 来源材料 | reference | 规划者与维护者 / 核验历史来源或获授权补充材料时 | 2026-10-11 对话导出与交接两份原件；2026-10-12 归档，远程 SHA-256 与来源一致；部分引用正文、独立附件缺失，详见批次 README 与 manifest.json；不是现行规格 |
