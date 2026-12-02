@@ -36,7 +36,7 @@ ArchAtlas 目前处于**产品定义与验证路线设计**阶段，尚无可运
 | [docs/agents/](docs/agents/) | Agent 协作规则：[角色职责](docs/agents/roles.md)、[域文档布局](docs/agents/domain.md)、[Issue 跟踪](docs/agents/issue-tracker.md)、[分诊标签](docs/agents/triage-labels.md)、[多 AI 讨论章程](docs/agents/section9-discussion-protocol.md) |
 | [docs/ideas/inbox.md](docs/ideas/inbox.md) | 想法池：未立项的探索性构想 |
 | [docs/interviews/](docs/interviews/) | 访谈与研讨纪要归档入口 |
-| [docs/experiments/](docs/experiments/) | 验证实验记录（默认不入公开仓，脱敏后的结论单独发布） |
+| `docs/experiments/` | 验证实验记录（默认不入公开仓，脱敏后的结论单独发布） |
 | [AGENTS.md](AGENTS.md) | Agent 工作入口与工程纪律指针 |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) / [RELEASE.md](RELEASE.md) | 编码规范 / 提交与发版纪律 |
 | [scripts/](scripts/) | 本地工具：变更日志生成与检查、报告分层结构检查 |
