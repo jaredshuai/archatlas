@@ -10,7 +10,7 @@ ArchAtlas 的核心契约只有一条：**`arch/model.c4` 是设计声明（`dec
 ```bash
 # 安装 ArchAtlas（统一 CLI；尚未发布到 PyPI 时从源码装）
 uv tool install git+https://github.com/jaredshuai/archatlas@main
-uv run archatlas --version    # archatlas 0.1.0
+uv run archatlas --version    # archatlas 0.1.1
 ```
 
 > 所有接入命令统一使用 `uv run archatlas ...`。

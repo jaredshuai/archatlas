@@ -131,7 +131,9 @@ def test_empty_directory_reports_unknown_without_inventing_modules(tmp_path):
 
     process = init(repo, tmp_path / "model.c4", "--report", str(tmp_path / "candidate.json"))
 
-    assert process.returncode == 0, process.stderr
+    # 空仓库生成的模型没有任何模块可绑定，自检必然 PARSE_ERROR：必须如实返回非零，而不是静默成功
+    assert process.returncode == 1
+    assert "PARSE_ERROR" in process.stdout
     candidate = json.loads((tmp_path / "candidate.json").read_text(encoding="utf-8"))
     assert candidate["modules"] == []
     assert candidate["edges"] == []
@@ -208,15 +210,60 @@ def test_non_business_directories_are_skipped(tmp_path):
     assert set(candidate["skipped_dirs"]) == {"docs", "tests"}
 
 
-def test_out_outside_repo_still_writes_but_self_check_reports_parse_error(tmp_path):
-    """--out 写到 repo 之外时 link 无法指回源码；生成器不崩溃，但 self_check 必须如实报告。"""
+def test_out_outside_repo_uses_safe_link_and_stays_zero_drift(tmp_path):
+    """--out 写到 repo 之外时 link 仍应指回源码，init 自检和后续 check 都必须零漂移。"""
     repo = copy_fixture(tmp_path, "mini-shop")
-    out = tmp_path / "elsewhere" / "model.c4"
+    out = tmp_path / "elsewhere" / "nested" / "model.c4"
 
-    process = init(repo, out)
+    process = init(repo, out, "--report", str(tmp_path / "candidate.json"))
 
-    assert process.returncode == 0
-    assert "self_check=PARSE_ERROR" in process.stdout
+    assert process.returncode == 0, process.stderr
+    assert "self_check=no drift" in process.stdout
+    code, report = check(repo, out)
+    assert code == 0
+    assert report["has_drift"] is False
+    assert report["summary"]["undeclared_dependency"] == 0
+    assert report["summary"]["missing_in_code"] == 0
+    assert report["modules"] == ["inventory", "notifications", "orders", "payments", "shared"]
+
+
+def test_app_name_with_hyphen_is_normalized_to_a_valid_identifier(tmp_path):
+    """仓库名习惯的连字符应自动变成下划线，而不是报「必须是合法标识符」。"""
+    repo = copy_fixture(tmp_path, "mini-shop")
+    out = repo / "arch" / "model.c4"
+
+    process = init(repo, out, "--app-name", "acme-billing")
+
+    assert process.returncode == 0, process.stderr
+    assert "application acme_billing 'Application'" in out.read_text(encoding="utf-8")
+    code, report = check(repo, out)
+    assert (code, report["has_drift"]) == (0, False)
+
+
+def test_init_and_check_share_the_same_non_business_directory_filter(tmp_path):
+    """init 跳过的 test/tests/__tests__ 目录，check 也不能把它们当成模块来扫。"""
+    repo = tmp_path / "frontend-src"
+    for module, files in {
+        "panels": {"dashboard.py": "VALUE = 1\n"},
+        "test": {"test_dashboard.py": "from panels.dashboard import VALUE\n"},
+        "tests": {"test_dashboard.py": "from panels.dashboard import VALUE\n"},
+        "__tests__": {"test_dashboard.py": "from panels.dashboard import VALUE\n"},
+    }.items():
+        for name, text in files.items():
+            path = repo / module / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(text, encoding="utf-8")
+    out = repo / "arch" / "model.c4"
+
+    process = init(repo, out, "--report", str(tmp_path / "candidate.json"))
+
+    assert process.returncode == 0, process.stderr
+    assert "self_check=no drift" in process.stdout
+    code, report = check(repo, out)
+    assert (code, report["has_drift"]) == (0, False)
+    assert report["modules"] == ["panels"]
+    candidate = json.loads((tmp_path / "candidate.json").read_text(encoding="utf-8"))
+    assert set(candidate["skipped_dirs"]) == {"__tests__", "test", "tests"}
 
 
 # ---- 失败路径 ----

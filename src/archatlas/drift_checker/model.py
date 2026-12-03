@@ -22,8 +22,15 @@ from typing import Any
 # 元素体或关系体内允许出现的属性关键字；其余「词 + 词」一律按嵌套元素解析
 PROPERTY_KEYWORDS = frozenset({"description", "technology", "link", "tags", "note", "notes", "sponsor", "owner"})
 
-# LikeC4 的 link 是不带引号的 URI；带协议头的（https://、mailto: …）不是源码路径
+# LikeC4 的 link 是不带引号的 URI；带协议头的（https://、mailto: …）不是源码路径。
+# 但 Windows 盘符（D:/、C:\）看起来也像 scheme，必须排除，否则绝对路径 link 会被静默跳过。
 _URL_RE = re.compile(r"^[A-Za-z][A-Za-z0-9+.-]*:")
+_DRIVE_RE = re.compile(r"^[A-Za-z]:[/\\]")
+
+
+def is_url(value: str) -> bool:
+    """判断 link 是否为真正的 URL（协议头），Windows 盘符路径不算。"""
+    return bool(_URL_RE.match(value)) and not _DRIVE_RE.match(value)
 
 # 分词：注释 / 字符串 / 关系箭头 / 花括号 / 其余连续字符（含 ../a.py、#tag 这类写法）
 # 分号与逗号只是分隔符，不产出词。'-' 只有在后面不是 '->' 或 '[' 时才属于词，保证 a->b 也能切开。
@@ -313,7 +320,7 @@ def _bind_modules(elements: Iterable[Element], model_dir: Path, repo: Path) -> N
     """
     for element in elements:
         for link in element.links:
-            if _URL_RE.match(link):
+            if is_url(link):
                 continue
             target = (model_dir / link).resolve()
             try:
