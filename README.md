@@ -77,6 +77,9 @@ uv run archatlas benchmark
 | [examples/](examples/) | 公开合成夹具：`mini-shop`（Python）、`mini-web`（TypeScript）、`mini-billing`（Java） |
 | [docs/agents/](docs/agents/) | Agent 协作规则：[角色职责](docs/agents/roles.md)、[域文档布局](docs/agents/domain.md)、[Issue 跟踪](docs/agents/issue-tracker.md)、[分诊标签](docs/agents/triage-labels.md)、[多 AI 讨论章程](docs/agents/section9-discussion-protocol.md) |
 | [docs/ideas/inbox.md](docs/ideas/inbox.md) | 想法池：未立项的探索性构想 |
+| [docs/ADOPTION.md](docs/ADOPTION.md) | **5 分钟接入指南**：init 生成候选图 → 人工确认 → CI 门禁 → MCP 挂载 → 活地图 |
+| [skills/archatlas/SKILL.md](skills/archatlas/SKILL.md) | Agent Skill：施工前查图、施工后核验、重构出提案、证据分层铁律 |
+| [templates/](templates/) | 可复用模板：GitHub Actions 漂移守卫、pre-push 钩子 |
 | `docs/experiments/` | 验证实验记录（默认不入公开仓，脱敏后的结论单独发布） |
 | [AGENTS.md](AGENTS.md) | Agent 工作入口与工程纪律指针 |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) / [RELEASE.md](RELEASE.md) | 编码规范 / 提交与发版纪律 |
