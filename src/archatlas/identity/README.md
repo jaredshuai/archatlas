@@ -1,9 +1,9 @@
 # identity：身份连续性与迁移提案引擎（Spike）
 
-> 状态：`exploration`（登记于 [docs/ARTIFACTS.md](../../docs/ARTIFACTS.md) §3）。一次性验证代码，不是实现基准。
-> 术语按 [GLOSSARY.md](../../GLOSSARY.md)：`Canonical Entity`、`Identity Continuity`、`observed`、`inferred`、`confirmed`。
+> 状态：`exploration`（登记于 [docs/ARTIFACTS.md](../../../docs/ARTIFACTS.md) §3）。一次性验证代码，不是实现基准。
+> 术语按 [GLOSSARY.md](../../../GLOSSARY.md)：`Canonical Entity`、`Identity Continuity`、`observed`、`inferred`、`confirmed`。
 
-回答 [VISION §4.4](../../docs/VISION.md#44-gono-go-验收问题清单) 的 **Q7**：重命名、移动、拆分、合并后，逻辑实体身份是否连续？
+回答 [VISION §4.4](../../../docs/VISION.md#44-gono-go-验收问题清单) 的 **Q7**：重命名、移动、拆分、合并后，逻辑实体身份是否连续？
 
 本 Spike 的答案不是"自动识别身份"，而是：**用确定性结构信号生成带证据、带相似度的 `inferred` 提案，交由人确认**。它刻意不做的事比做的事更重要——绝不静默删除再新建，绝不猜测继承关系，绝不让推断结果冒充 `confirmed`。
 
@@ -33,7 +33,7 @@ uv run pytest tests/test_identity_migration.py -v
 | `Similarity`（三路重叠度、综合分） | `observed` | 确定性算术，输入相同输出相同 |
 | `MigrationProposal` | `inferred` | 由上述事实**推导**，`status` 恒为 `requires_confirmation` |
 
-红线（对齐 [ADR-0001 §2.1](../../docs/adr/0001-evidence-layers-and-mvp-boundary.md)）：
+红线（对齐 [ADR-0001 §2.1](../../../docs/adr/0001-evidence-layers-and-mvp-boundary.md)）：
 
 1. 本引擎**不写任何 `confirmed`**。提案的 `status` 只有一个取值，没有 `confirm()` 之类的接口；确认动作由人在地图维护流程中完成，不在本 Spike 范围内。
 2. 提案只陈述结构信号与相似度，**不宣称**"A 就是 B"。相似度 1.0 也只是"值得人看一眼"。
@@ -76,7 +76,7 @@ score = 0.35 × 文件路径 Jaccard + 0.45 × 顶层符号 Jaccard + 0.20 × gi
 
 ## 4. 五个受控场景的结论
 
-全部由 [tests/test_identity_migration.py](../../tests/test_identity_migration.py) 固化，每个场景在临时 git 仓库里真实构造两个提交：
+全部由 [tests/test_identity_migration.py](../../../tests/test_identity_migration.py) 固化，每个场景在临时 git 仓库里真实构造两个提交：
 
 | 场景 | 结论 | 关键断言 |
 |---|---|---|
@@ -105,4 +105,4 @@ score = 0.35 × 文件路径 Jaccard + 0.45 × 顶层符号 Jaccard + 0.20 × gi
 | [snapshot.py](snapshot.py) | 从 git 树读取快照：文件、顶层符号、对外依赖、`-M` 重命名对 |
 | [engine.py](engine.py) | 相似度合成与七步推导 |
 | [cli.py](cli.py) | 参数、退出码、Markdown / JSON 渲染 |
-| [../../tests/test_identity_migration.py](../../tests/test_identity_migration.py) | 10 个用例：五类受控重构 + 弱相似 + 模块内移动 + 输出格式 + 失败路径 |
+| [../../tests/test_identity_migration.py](../../../tests/test_identity_migration.py) | 10 个用例：五类受控重构 + 弱相似 + 模块内移动 + 输出格式 + 失败路径 |

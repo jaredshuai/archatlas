@@ -1,4 +1,5 @@
-"""``python -m spikes.drift_checker`` 入口；退出码见 cli.EXIT_*。"""
-from .cli import main
+"""`python -m spikes.drift_checker` 兼容入口；等价于 `archatlas check`。"""
+from archatlas.drift_checker.cli import main
 
-raise SystemExit(main())
+if __name__ == "__main__":
+    raise SystemExit(main())

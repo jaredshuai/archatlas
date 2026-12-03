@@ -1,4 +1,5 @@
-"""``python -m spikes.identity`` 入口；退出码见 cli.EXIT_*。"""
-from .cli import main
+"""`python -m spikes.identity` 兼容入口；等价于 `archatlas migrate`。"""
+from archatlas.identity.cli import main
 
-raise SystemExit(main())
+if __name__ == "__main__":
+    raise SystemExit(main())

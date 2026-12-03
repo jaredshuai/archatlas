@@ -33,11 +33,20 @@ jobs:
       - name: Run tests
         run: uv run pytest -v
 
+      - name: Unified CLI smoke
+        run: |
+          uv run archatlas --version
+          uv run archatlas --help
+
       - name: Drift baseline self-check
         run: |
-          uv run python -m spikes.drift_checker --repo examples/mini-shop --model examples/mini-shop/arch/model.c4
-          uv run python -m spikes.drift_checker --repo examples/mini-web --model examples/mini-web/arch/model.c4
-          uv run python -m spikes.drift_checker --repo examples/mini-billing --model examples/mini-billing/arch/model.c4
+          uv run archatlas check --repo examples/mini-shop --model examples/mini-shop/arch/model.c4
+          uv run archatlas check --repo examples/mini-web --model examples/mini-web/arch/model.c4
+          uv run archatlas check --repo examples/mini-billing --model examples/mini-billing/arch/model.c4
+          # 向后兼容入口：spikes.* 必须与统一 CLI 给出相同结论
+          uv run python -m spikes.drift_checker --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --format json > /tmp/legacy.json
+          uv run archatlas check --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --format json > /tmp/unified.json
+          diff /tmp/legacy.json /tmp/unified.json
 
       - name: Public leak guard
         run: uv run python scripts/check_public_leaks.py

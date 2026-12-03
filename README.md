@@ -22,24 +22,54 @@ ArchAtlas 把软件仓库当作需要长期维护的工程图来呈现：总图�
 
 ## 当前阶段
 
-ArchAtlas 目前处于**产品定义与验证路线设计**阶段，尚无可运行的地图实现。
+ArchAtlas 处于**路线 B 机制验证**阶段：确定性漂移对账、离线 2D 活地图、只读 MCP 查询、身份迁移提案与 Agent A/B 评测基准都已有可运行的 Spike 实现（Python / TS / Java 三语言事实层），但尚未在真实仓库上通过 [Go/No-Go 验收](docs/VISION.md#44-gono-go-验收问题清单)。
 
-当前优先验证**路线 B：声明式活地图 + 确定性漂移核验**——由 Agent 根据代码、文档与人的确认建立并持续维护架构模型，再用少量确定性检查发现"代码变了但模型没有更新"。路线 A（代码优先自动恢复）作为对照，两条路线须回答同一组 Go/No-Go 验收问题，详见 [docs/VISION.md §4](docs/VISION.md#4-验证路线对比)。
+当前优先验证**路线 B：声明式活地图 + 确定性漂移核验**——由 Agent 根据代码、文档与人的确认建立并持续维护架构模型，再用少量确定性检查发现"代码变了但模型没有更新"。路线 A（代码优先自动恢复）作为对照。
+
+## 快速上手
+
+需要 [uv](https://docs.astral.sh/uv/)；零第三方运行依赖。
+
+```powershell
+# 安装（构建并安装 archatlas 包）
+uv sync
+
+# 1. 对账：模型声明 vs 源码事实（退出码 0 无漂移 / 2 有漂移 / 1 出错）
+uv run archatlas check --repo examples/mini-shop --model examples/mini-shop/arch/model.c4
+uv run archatlas check --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --changed-since HEAD
+
+# 2. 生成离线单文件 2D 活地图（双击即可打开）
+uv run archatlas map --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/map.html
+
+# 3. 重构后的身份迁移提案（带证据、需人工确认）
+uv run archatlas migrate --repo . --base <base-ref> --head <head-ref>
+
+# 4. 只读 MCP Server（stdio JSON-RPC 2.0，供 Agent 查询图谱）
+uv run archatlas mcp
+
+# 5. Agent A/B 对照评测基准
+uv run archatlas benchmark
+```
+
+`uv run archatlas --help` 查看全部子命令；实现位于 `src/archatlas/`，`spikes/*` 保留为向后兼容的 re-export 层。
 
 ## 仓库导航
 
 | 路径 | 内容 |
 |---|---|
+| [src/archatlas/](src/archatlas/) | 统一包：`drift_checker`（对账）、`map_viewer`（活地图）、`atlas_mcp`（MCP）、`identity`（身份迁移）、`benchmark`（A/B 评测）与 [cli.py](src/archatlas/cli.py) |
+| `spikes/` | 向后兼容层：`from spikes.X import ...` 与 `python -m spikes.X` 仍可用，新代码请用 `archatlas.*` |
 | [GLOSSARY.md](GLOSSARY.md) | 域术语表：证据四层、合法不确定态、核心图模型概念 |
 | [docs/VISION.md](docs/VISION.md) | 产品愿景、问题背景、核心用户故事、路线对比与 Go/No-Go 验收问题 |
 | [docs/ARTIFACTS.md](docs/ARTIFACTS.md) | 产物登记册：每个产物的状态、权威范围与替代关系 |
+| [docs/adr/](docs/adr/) | 架构决策记录（ADR-0001：证据分层与 MVP 边界） |
+| [examples/](examples/) | 公开合成夹具：`mini-shop`（Python）、`mini-web`（TypeScript）、`mini-billing`（Java） |
 | [docs/agents/](docs/agents/) | Agent 协作规则：[角色职责](docs/agents/roles.md)、[域文档布局](docs/agents/domain.md)、[Issue 跟踪](docs/agents/issue-tracker.md)、[分诊标签](docs/agents/triage-labels.md)、[多 AI 讨论章程](docs/agents/section9-discussion-protocol.md) |
 | [docs/ideas/inbox.md](docs/ideas/inbox.md) | 想法池：未立项的探索性构想 |
-| [docs/interviews/](docs/interviews/) | 访谈与研讨纪要归档入口 |
 | `docs/experiments/` | 验证实验记录（默认不入公开仓，脱敏后的结论单独发布） |
 | [AGENTS.md](AGENTS.md) | Agent 工作入口与工程纪律指针 |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) / [RELEASE.md](RELEASE.md) | 编码规范 / 提交与发版纪律 |
-| [scripts/](scripts/) | 本地工具：变更日志生成与检查、报告分层结构检查 |
+| [scripts/](scripts/) | 本地工具：变更日志生成与检查、报告分层结构检查、公开仓脱敏守卫 |
 
 ## 参与方式
 
