@@ -6,6 +6,12 @@
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-03
+
+### Fixed
+
+- support multi-segment Java package prefixes and out-of-repo model paths (#13) (4fdf4b0)
+
 ## [0.1.0] - 2026-12-03
 
 ### Added
