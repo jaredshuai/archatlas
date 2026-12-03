@@ -17,7 +17,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from .observed import is_source
+from .observed import NON_BUSINESS_DIRS, is_source
 from .report import Scope
 
 MODEL_CHANGED = "model changed"
@@ -98,6 +98,8 @@ def plan_scope(
             continue  # 文档、配置等非源码文件不会改变任何模块的出边
         parts = item.path.split("/")
         top = parts[0] if len(parts) > 1 else ""
+        if top in NON_BUSINESS_DIRS:
+            continue  # 非业务/测试目录不参与任何模块的出边
         if top:
             affected.add(top)  # 新增的文件要算出它的出边；删除的文件可能带走出边
         if item.status == "M":

@@ -28,8 +28,17 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", required=True, type=Path, help="输出的 .c4 路径；建议 <repo>/arch/model.c4，这样 link 相对路径才正确")
     parser.add_argument("--report", type=Path, help="可选：输出伴随的 candidate.json 候选清单")
     parser.add_argument("--force", action="store_true", help="允许覆盖已存在的 --out 文件（默认拒绝，防止覆盖人工已确认的图纸）")
-    parser.add_argument("--app-name", default="application", help="LikeC4 中 application 元素的名称（须为合法标识符）")
+    parser.add_argument(
+        "--app-name",
+        default="application",
+        help="LikeC4 中 application 元素的名称；连字符会自动规范化为下划线（须为合法标识符）",
+    )
     return parser
+
+
+def normalize_app_name(raw: str) -> str:
+    """把仓库名习惯的连字符转成 LikeC4 合法标识符：``acme-billing`` → ``acme_billing``。"""
+    return raw.replace("-", "_")
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -45,12 +54,13 @@ def main(argv: Sequence[str] | None = None) -> int:
             file=sys.stderr,
         )
         return EXIT_ERROR
-    if not args.app_name.replace("_", "a").isalnum() or args.app_name[0].isdigit():
+    app_name = normalize_app_name(args.app_name)
+    if not app_name or not app_name.replace("_", "a").isalnum() or app_name[0].isdigit():
         print(f"error: --app-name 必须是合法标识符：{args.app_name!r}", file=sys.stderr)
         return EXIT_ERROR
     try:
         draft = scan(args.repo)
-        text = render_c4(draft, args.app_name, args.out)
+        text = render_c4(draft, app_name, args.out)
         args.out.parent.mkdir(parents=True, exist_ok=True)
         args.out.write_text(text, encoding="utf-8")
         if args.report is not None:
@@ -69,6 +79,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         print("needs_confirmation:", file=sys.stderr)
         for note in draft.notes:
             print(f"  - {note}", file=sys.stderr)
+    if verification.startswith("PARSE_ERROR"):
+        # 自检解析失败说明生成的模型不可用；不能静默 exit 0 让 CI / 脚本误以为成功
+        print("error: init 自检失败，生成的模型无法被 drift_checker 解析", file=sys.stderr)
+        return EXIT_ERROR
     return EXIT_OK
 
 

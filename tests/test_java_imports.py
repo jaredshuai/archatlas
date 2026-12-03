@@ -18,6 +18,7 @@ import pytest
 from spikes.drift_checker.java_imports import (
     extract_java_imports,
     extract_java_package,
+    infer_java_package_prefixes,
     resolve_java_import,
 )
 from spikes.drift_checker.observed import ImportEvidence, extract_observed
@@ -224,6 +225,125 @@ def test_java_types_are_not_scanned_by_the_typescript_extractor(tmp_path):
 
     assert set(edges) == {("billing", "invoice")}
     assert len(edges[("billing", "invoice")]) == 2  # Java 与 TS 各一条证据
+
+
+# ---- 多段包前缀与内联全限定名（v0.1.1 阻断修复） ----
+
+
+def test_multi_segment_package_prefix_maps_imports_to_modules(tmp_path):
+    """真实 Java 风格包名 ``com.example.shop.<module>`` 应映射到一级目录模块。"""
+    files = {
+        "orders/OrderService.java": (
+            "package com.example.shop.orders;\n"
+            "import com.example.shop.payments.PaymentGateway;\n"
+            "class OrderService { PaymentGateway gateway; }\n"
+        ),
+        "payments/PaymentGateway.java": "package com.example.shop.payments;\nclass PaymentGateway {}\n",
+    }
+
+    edges = scan(tmp_path, files)
+
+    assert set(edges) == {("orders", "payments")}
+    assert [(line, statement) for _, line, statement in edges[("orders", "payments")]] == [
+        (2, "import com.example.shop.payments.PaymentGateway;")
+    ]
+
+
+def test_multi_segment_static_and_wildcard_imports_are_resolved(tmp_path):
+    files = {
+        "catalog/Catalog.java": (
+            "package com.example.shop.catalog;\n"
+            "import static com.example.shop.shared.Money.of;\n"
+            "import com.example.shop.shared.*;\n"
+            "import com.example.shop.Application;\n"
+            "class Catalog {}\n"
+        ),
+        "shared/Money.java": "package com.example.shop.shared;\nclass Money {}\n",
+        "Application.java": "package com.example.shop;\nclass Application {}\n",
+    }
+
+    edges = scan(tmp_path, files)
+
+    assert set(edges) == {("catalog", "shared")}
+    assert [statement for _, _, statement in edges[("catalog", "shared")]] == [
+        "import static com.example.shop.shared.Money.of;",
+        "import com.example.shop.shared.*;",
+    ]
+
+
+def test_inline_fqn_reference_without_import_is_a_dependency(tmp_path):
+    """没有 import、直接写全限定名的引用也必须是真实依赖。"""
+    files = {
+        "orders/OrderService.java": (
+            "package com.example.shop.orders;\n"
+            "class OrderService {\n"
+            "    com.example.shop.billing.InvoiceHelper helper = null;\n"
+            "    void run() { com.example.shop.billing.InvoiceHelper.create(helper); }\n"
+            "}\n"
+        ),
+        "billing/InvoiceHelper.java": "package com.example.shop.billing;\nclass InvoiceHelper {}\n",
+    }
+
+    edges = scan(tmp_path, files)
+
+    assert set(edges) == {("orders", "billing")}
+    assert [(line, statement) for _, line, statement in edges[("orders", "billing")]] == [
+        (3, "com.example.shop.billing.InvoiceHelper"),
+        (4, "com.example.shop.billing.InvoiceHelper.create"),
+    ]
+
+
+def test_inline_fqn_lookalikes_in_comments_javadoc_and_strings_are_ignored(tmp_path):
+    files = {
+        "orders/OrderService.java": (
+            "package com.example.shop.orders;\n"
+            "// com.example.shop.billing.CommentOnly\n"
+            "/** {@link com.example.shop.billing.JavadocOnly} */\n"
+            "/* com.example.shop.billing.BlockOnly */\n"
+            'class OrderService { String s = "com.example.shop.billing.StringOnly"; }\n'
+        ),
+        "billing/Billing.java": "package com.example.shop.billing;\nclass Billing {}\n",
+    }
+
+    assert scan(tmp_path, files) == {}
+
+
+def test_inline_fqn_in_the_same_module_is_not_a_cross_module_edge(tmp_path):
+    files = {
+        "orders/OrderService.java": (
+            "package com.example.shop.orders;\n"
+            "class OrderService { com.example.shop.orders.Internal internal; }\n"
+        ),
+    }
+
+    assert scan(tmp_path, files) == {}
+
+
+def test_package_prefix_inference_handles_nested_directories(tmp_path):
+    files = [
+        tmp_path / "orders" / "OrderService.java",
+        tmp_path / "orders" / "web" / "OrderController.java",
+        tmp_path / "shared" / "Money.java",
+    ]
+    for path, text in zip(
+        files,
+        [
+            "package com.example.shop.orders;\nclass OrderService {}\n",
+            "package com.example.shop.orders.web;\nclass OrderController {}\n",
+            "package com.example.shop.shared;\nclass Money {}\n",
+        ],
+    ):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+
+    assert infer_java_package_prefixes(files, tmp_path) == ("com.example.shop",)
+
+
+def test_single_segment_packages_keep_working_without_inferred_prefix():
+    assert infer_java_package_prefixes([], Path(".")) == ()
+    assert resolve_java_import("billing.CalcService", {"billing", "invoice"}) == "billing"
+    assert resolve_java_import("com.example.shop.orders.OrderService", {"orders"}, ("com.example.shop",)) == "orders"
+    assert resolve_java_import("com.example.shop.Application", {"orders"}, ("com.example.shop",)) is None
 
 
 def test_crlf_line_endings_do_not_shift_line_numbers(tmp_path):

@@ -18,7 +18,7 @@ FIXTURE = REPO_ROOT / "examples" / "mini-shop"
 MODEL = FIXTURE / "arch" / "model.c4"
 
 # 与 pyproject.toml 的 [project].version 保持一致
-EXPECTED_VERSION = "0.1.0"
+EXPECTED_VERSION = "0.1.1"
 
 
 def archatlas(*args: str, stdin: str | None = None) -> subprocess.CompletedProcess[str]:

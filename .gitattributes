@@ -1,0 +1,5 @@
+# 统一换行，避免 Windows 本机把 shell 脚本检出成 CRLF 导致 `bash -n` 假红。
+* text=auto
+
+*.sh text eol=lf
+templates/hooks/pre-push-drift-check.sh text eol=lf

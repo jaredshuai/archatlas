@@ -11,8 +11,8 @@ from typing import Any
 
 from archatlas.drift_checker.model import (
     PROPERTY_KEYWORDS,
-    _URL_RE,
     Element,
+    is_url,
     Token,
     _Parser,
     _bind_modules,
@@ -119,7 +119,7 @@ def _element_tree(element: Element, descriptions: dict[str, str]) -> dict[str, A
         node["module"] = element.module
     if element.fqn in descriptions and element.module:
         node["description"] = descriptions[element.fqn]
-    source_links = [link for link in element.links if not _URL_RE.match(link)]
+    source_links = [link for link in element.links if not is_url(link)]
     if source_links:
         node["links"] = source_links
     if element.children:

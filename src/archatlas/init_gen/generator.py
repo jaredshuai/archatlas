@@ -11,20 +11,19 @@
 """
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
-from archatlas.drift_checker.observed import ImportEvidence, extract_observed, list_source_files
-
-# 不是业务模块的一级目录：工具产物、测试、文档、生成的模型本身
-NON_BUSINESS_DIRS = frozenset(
-    {
-        "arch", "tests", "test", "__tests__", "docs", "doc", "examples", "scripts", "tools",
-        "build", "dist", "target", "out", "bin", "obj", ".git", ".github", ".venv", "venv",
-        "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".idea", ".vscode",
-    }
+from archatlas.drift_checker.observed import (
+    NON_BUSINESS_DIRS,
+    ImportEvidence,
+    extract_observed,
+    list_source_files,
 )
+
+# NON_BUSINESS_DIRS 由 observed 层统一维护：init 与 check 必须使用同一套目录口径。
 
 # 一个模块被不低于这个比例的业务模块依赖时，标注为 candidate: shared-foundation
 SHARED_FOUNDATION_RATIO = 0.6
@@ -161,18 +160,29 @@ def scan(repo: Path) -> Draft:
 
 
 def _link_prefix(repo: Path, out: Path | None) -> str:
-    """``link`` 相对 .c4 所在目录；换算出从该目录回到 --repo 的相对前缀。
+    """``link`` 相对 .c4 所在目录；换算出从该目录回到 --repo 的前缀。
 
-    默认 ``<repo>/arch/model.c4`` → ``../``；写到别处时按实际深度换算，写不到 repo 之内时退回 ``../``
-    并由 self_check 如实报告解析失败。
+    默认 ``<repo>/arch/model.c4`` → ``../``。``--out`` 在 repo 之外（甚至跨盘）时，先尝试
+    规范化的相对路径；Windows 跨盘等无法计算相对路径的情况，退回 repo 的绝对 POSIX 路径。
+    两种情况都能被 drift_checker 解析回 ``--repo``，不会再产生越界 ``../``。
     """
+    repo = repo.resolve()
     if out is None:
         return "../"
+    base = out.resolve().parent
     try:
-        depth = len(out.resolve().parent.relative_to(repo.resolve()).parts)
+        relative = Path(os.path.relpath(repo, base)).as_posix()
     except ValueError:
-        return "../"  # out 在 repo 之外：无法用相对路径指回源码
-    return "../" * depth
+        return repo.as_posix().rstrip("/") + "/"
+    return "" if relative == "." else relative.rstrip("/") + "/"
+
+
+def _link_value(prefix: str, target: str) -> str:
+    """拼出 link 值；含空白时用单引号包起来，保证词法解析不会把路径切断。"""
+    value = f"{prefix}{target}"
+    if any(char.isspace() for char in value):
+        return "'" + value.replace("'", "\\'") + "'"
+    return value
 
 
 def render_c4(draft: Draft, app_name: str = "application", out: Path | None = None) -> str:
@@ -199,16 +209,16 @@ def render_c4(draft: Draft, app_name: str = "application", out: Path | None = No
         hint = " // candidate: shared-foundation（被多数业务模块依赖，请确认）" if module.name in draft.shared_foundations else ""
         lines.append(f"    module {module.name} '{module.name}' {{" + hint)
         # 模块元素自身的 link 指向一级目录：这是 drift_checker 判定「模块元素」的依据
-        lines.append(f"      link {link_prefix}{module.name}")
+        lines.append(f"      link {_link_value(link_prefix, module.name)}")
         for sample in module.sample_files:
-            lines.append(f"      link {link_prefix}{sample}")
+            lines.append(f"      link {_link_value(link_prefix, sample)}")
         lines.append("    }")
         lines.append("")
     lines.append("    // ---- candidate 跨模块依赖：每条都来自 observed import，代表性证据见 link ----")
     for edge in draft.edges:
         representative = edge.representative
         lines.append(f"    {edge.source} -> {edge.target} 'imports ({len(edge.evidence)} evidence)' {{")
-        lines.append(f"      link {link_prefix}{representative.file}")
+        lines.append(f"      link {_link_value(link_prefix, representative.file)}")
         lines.append("    }")
     lines += ["  }", "}", ""]
     lines += ["views {", "  view index {", "    title 'Candidate overview'", "    include *", f"    include {app_name}.*", "    autoLayout TopBottom", "  }", ""]

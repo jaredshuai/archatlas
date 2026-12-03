@@ -15,7 +15,11 @@ from collections.abc import Collection, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from .java_imports import JAVA_SOURCE_SUFFIXES, extract_java_imports, resolve_java_import
+from .java_imports import (
+    JAVA_SOURCE_SUFFIXES,
+    extract_java_dependencies,
+    infer_java_package_prefixes,
+)
 from .js_imports import (
     JS_SOURCE_SUFFIXES,
     SourceError,
@@ -25,10 +29,24 @@ from .js_imports import (
 
 SOURCE_SUFFIXES = (".py",) + JS_SOURCE_SUFFIXES + JAVA_SOURCE_SUFFIXES
 
-# 扫描时跳过的目录：不是源码，或由工具生成
+# 扫描时跳过的目录：不是源码，或由工具生成（任意层级）
 SKIP_DIRS = frozenset(
     {"__pycache__", ".venv", "venv", "node_modules", ".git", ".pytest_cache", ".mypy_cache", ".ruff_cache"}
 )
+
+# 一级目录中的非业务/测试目录：observed 与 init 共用同一口径，避免「init 无漂移、check 报测试目录」。
+NON_BUSINESS_DIRS = frozenset(
+    {
+        "arch", "tests", "test", "__tests__", "docs", "doc", "examples", "scripts", "tools",
+        "build", "dist", "target", "out", "bin", "obj", ".git", ".github", ".venv", "venv",
+        "node_modules", "__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".idea", ".vscode",
+    }
+)
+
+
+def is_business_path(relative: tuple[str, ...]) -> bool:
+    """相对路径是否属于业务源码：源码根下的散文件与一级非业务目录都不算。"""
+    return len(relative) > 1 and relative[0] not in NON_BUSINESS_DIRS
 
 
 @dataclass(frozen=True, order=True)
@@ -69,6 +87,8 @@ def source_inventory(files: Collection[Path], repo: Path) -> dict[str, int]:
     for path in files:
         parts = path.relative_to(repo).parts
         top = parts[0] if len(parts) > 1 else ""
+        if top in NON_BUSINESS_DIRS:
+            continue
         inventory[top] = inventory.get(top, 0) + 1
     return inventory
 
@@ -84,22 +104,23 @@ def extract_observed(
     解析要用的模块清单（Python 的已知模块名、TS/JS 的一级目录）始终按全量文件列表计算。
     """
     files = list_source_files(repo) if files is None else list(files)
-    top_dirs = {path.relative_to(repo).parts[0] for path in files if len(path.relative_to(repo).parts) > 1}
-    known = {_dotted_name(path.relative_to(repo)) for path in files if path.suffix == ".py"}
+    relatives = {path: path.relative_to(repo) for path in files}
+    business = [path for path in files if is_business_path(relatives[path].parts)]
+    top_dirs = {relatives[path].parts[0] for path in business}
+    known = {_dotted_name(relatives[path]) for path in business if path.suffix == ".py"}
     known.discard("")
+    java_prefixes = infer_java_package_prefixes(business, repo)
 
     edges: dict[tuple[str, str], set[ImportEvidence]] = {}
-    for path in files:
-        relative = path.relative_to(repo)
-        if len(relative.parts) == 1:
-            continue  # 仓库根目录下的散文件不属于任何模块，不作为依赖的来源
+    for path in business:
+        relative = relatives[path]
         source_module = relative.parts[0]
         if source_modules is not None and source_module not in source_modules:
             continue
         if path.suffix == ".py":
             dependencies = _python_dependencies(path, _package_name(relative), known)
         elif path.suffix == ".java":
-            dependencies = _java_dependencies(path, relative.as_posix(), top_dirs)
+            dependencies = _java_dependencies(path, relative.as_posix(), top_dirs, java_prefixes)
         else:
             dependencies = _js_dependencies(path, relative.as_posix(), top_dirs)
         for line, statement, imported in dependencies:
@@ -198,13 +219,15 @@ def _js_dependencies(path: Path, importer: str, top_dirs: Collection[str]) -> It
 # ---- Java ----
 
 
-def _java_dependencies(path: Path, importer: str, top_dirs: Collection[str]) -> Iterator[tuple[int, str, str]]:
-    """产出 (行号, 语句原文切片, 一级模块名)。"""
+def _java_dependencies(
+    path: Path,
+    importer: str,
+    top_dirs: Collection[str],
+    package_prefixes: Collection[str],
+) -> Iterator[tuple[int, str, str]]:
+    """产出 (行号, 语句原文切片, 一级模块名)：import 与内联全限定名引用。"""
     try:
         text = path.read_bytes().decode("utf-8-sig")
     except UnicodeDecodeError as exc:
         raise SourceError(f"{importer}: 不是合法的 UTF-8 文本") from exc
-    for statement in extract_java_imports(text, importer):
-        target = resolve_java_import(statement.imported, top_dirs)
-        if target is not None:
-            yield statement.line, statement.statement, target
+    yield from extract_java_dependencies(text, top_dirs, package_prefixes, importer)
