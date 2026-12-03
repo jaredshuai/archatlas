@@ -1,4 +1,5 @@
-"""``python -m spikes.drift_checker`` 入口；退出码见 cli.EXIT_*。"""
+"""``python -m archatlas.drift_checker`` 入口；统一命令为 ``uv run archatlas check``。"""
 from .cli import main
 
-raise SystemExit(main())
+if __name__ == "__main__":
+    raise SystemExit(main())

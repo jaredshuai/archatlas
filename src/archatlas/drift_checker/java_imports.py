@@ -26,7 +26,7 @@ from .js_imports import SourceError
 JAVA_SOURCE_SUFFIXES = (".java",)
 
 _PACKAGE = re.compile(r"(?<![\w.])package\s+([\w.]+)\s*;")
-_IMPORT = re.compile(r"(?<![\w.])import\s+(static\s+)?([\w.]+(?:\s*\.\s*\*)?)\s*;")
+_IMPORT = re.compile(r"(?<![\w.])import\s+(static\s+)?([\w]+(?:\s*\.\s*[\w]+)*(?:\s*\.\s*\*)?)\s*;")
 
 
 @dataclass(frozen=True)

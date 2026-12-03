@@ -62,7 +62,17 @@ def changed_from_args(repo: Path, files: Sequence[str]) -> list[ChangedFile]:
             raise ChangeSetError(f"--changed-files 的路径不在 --repo 之内：{raw}")
         if resolved.is_dir():
             raise ChangeSetError(f"--changed-files 需要文件路径，而不是目录：{raw}")
-        changed.append(ChangedFile(resolved.relative_to(root).as_posix(), "M" if resolved.exists() else "D"))
+        relative = resolved.relative_to(root).as_posix()
+        if not resolved.exists():
+            status = "D"
+        else:
+            tracked = subprocess.run(
+                ["git", "-C", str(root), "ls-files", "--error-unmatch", "--", relative],
+                capture_output=True,
+                check=False,
+            ).returncode == 0
+            status = "M" if tracked else "?"
+        changed.append(ChangedFile(relative, status))
     return sorted(changed, key=lambda item: item.path)
 
 

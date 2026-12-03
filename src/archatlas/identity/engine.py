@@ -93,14 +93,14 @@ def propose(diff: Diff) -> list[MigrationProposal]:
     for source_name in diff.removed:
         source = diff.base[source_name]
         scored = sorted(
-            ((matrix[(source_name, target_name)], target_name) for target_name in diff.added if target_name not in merge_targets),
+            ((matrix[(source_name, target_name)], target_name) for target_name in diff.added if target_name not in merge_targets and target_name not in consumed_targets),
             key=lambda item: (-item[0].score, item[1]),
         )
         if not scored:
             continue
         best, best_target = scored[0]
         if best.score >= STRONG and (best.symbol_overlap > 0 or best.file_overlap > 0):
-            kind = _rename_or_move(source, diff.head[best_target], best)
+            kind = _rename_or_move(source, diff.head[best_target])
             proposals.append(
                 MigrationProposal(
                     kind=kind,
@@ -127,8 +127,8 @@ def propose(diff: Diff) -> list[MigrationProposal]:
         members = sorted(((sim, name) for sim, name in members if sim.symbol_overlap >= SPLIT_MEMBER), key=lambda item: (-item[0].symbol_overlap, item[1]))
         if len(members) >= 2:
             covered: set[str] = set()
-            for sim, _ in members:
-                covered.update(source.symbols & set(sim.shared_symbols))
+            for sim, name in members:
+                covered.update(source.symbols & diff.head[name].symbols)
             proposals.append(
                 MigrationProposal(
                     kind="split",
@@ -237,7 +237,7 @@ def propose(diff: Diff) -> list[MigrationProposal]:
     return sorted(proposals, key=lambda item: (item.kind, item.source_modules, item.target_modules))
 
 
-def _rename_or_move(source: ModuleSnapshot, target: ModuleSnapshot, sim: Similarity) -> str:
+def _rename_or_move(source: ModuleSnapshot, target: ModuleSnapshot) -> str:
     """模块名变了是 rename；名字相同但目录层级变（本 Spike 只看一级目录，所以等价于文件整体移动）是 move。"""
     return "rename" if source.name != target.name else "move"
 
@@ -247,7 +247,7 @@ def _evidence(source: ModuleSnapshot, target: ModuleSnapshot, sim: Similarity) -
     if sim.renamed_files:
         items.append(Evidence("git_rename", f"git -M 判定 {len(sim.renamed_files)} 个文件从 {source.name} 移到 {target.name}", f"{source.name}/ → {target.name}/"))
     if sim.shared_symbols:
-        items.append(Evidence("symbol", f"共有顶层符号 {len(sim.shared_symbols)} 个：{', '.join(sim.shared_symbols)}", ", ".join(sorted(target.files))[:200]))
+        items.append(Evidence("symbol", f"共有顶层符号 {len(source.symbols & target.symbols)} 个：{', '.join(sim.shared_symbols)}", ", ".join(sorted(target.files))[:200]))
     if sim.file_overlap > 0:
         shared = sorted(source.files & target.files)[:8]
         items.append(Evidence("file_path", f"文件相对路径重叠 {sim.file_overlap:.0%}：{', '.join(shared)}", ", ".join(shared)))

@@ -59,6 +59,7 @@ def build_parser() -> argparse.ArgumentParser:
     benchmark = subcommands.add_parser("benchmark", help="运行 Agent A/B 对照评测基准")
     benchmark.add_argument("--format", choices=("markdown", "json"), default="markdown", help="输出格式，默认 markdown")
     benchmark.add_argument("--scratch", help="任务 5 / 6 的临时副本目录；默认用系统临时目录")
+    benchmark.add_argument("--fixtures", help="公开夹具目录；安装 wheel 后必须显式提供")
 
     return parser
 
@@ -76,7 +77,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         from archatlas.drift_checker.cli import main as check_main
 
         argv_ = ["--repo", args.repo, "--model", args.model, "--format", args.format]
-        if args.changed_since:
+        if args.changed_since is not None:
             argv_ += ["--changed-since", args.changed_since]
         if args.changed_files:
             argv_ += ["--changed-files", *args.changed_files]
@@ -99,6 +100,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         argv_ = ["--format", args.format]
         if args.scratch:
             argv_ += ["--scratch", args.scratch]
+        if args.fixtures:
+            argv_ += ["--fixtures", args.fixtures]
         return benchmark_main(argv_)
     parser.error(f"未知命令：{args.command}")
     return EXIT_ERROR  # pragma: no cover

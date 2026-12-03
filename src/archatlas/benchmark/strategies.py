@@ -3,7 +3,7 @@
 A 组（Naive Scan）模拟没有地图的 Agent：不知道模块边界，只能遍历源码树、逐个读入全文、
 用正则找 import。每读一个文件就累计 files_read 与 chars_read；回答任何问题都要先把相关文件读一遍。
 
-B 组（Atlas Query）通过 ``spikes.atlas_mcp.handle_message`` 走真实 MCP 协议层调用三个只读工具，
+B 组（Atlas Query）通过 ``archatlas.atlas_mcp.server.handle_message`` 走真实 MCP 协议层调用三个只读工具，
 统计 calls 与返回字符数。它**不读源码文件**——答案来自 drift_checker 已经解析好的结构化图谱。
 
 诚实边界：B 组的准确与便宜来自「地图已经建好」这一前提；建图（解析 + 对账）的成本不计入 B 组，

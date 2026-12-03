@@ -47,7 +47,7 @@ def build_payload(repo: Path, model: Path) -> dict[str, Any]:
     modules = []
     for name in report.modules:
         module_element = next(
-            (element for element in descriptions.values() if element.get("module") == name and element["kind"] == "domain"),
+            (element for element in descriptions.values() if element.get("module") == name),
             None,
         )
         modules.append(

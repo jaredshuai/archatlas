@@ -271,6 +271,8 @@ def _specifier_of_clause(
             continue
         match = _IDENTIFIER.match(blanked, index)
         if match:
+            if match.group() in {"import", "export"} and depth == 0:
+                return None
             if match.group() == "from" and depth == 0:
                 return _literal_after(blanked, strings, starts, match.end())
             index = match.end()

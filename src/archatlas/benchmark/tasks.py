@@ -109,7 +109,17 @@ def _as_set(value: Any) -> set[tuple[str, str]]:
 
 def check_module_list(expected: list[str]) -> Callable[[Any], tuple[bool, str]]:
     def check(answer: Any) -> tuple[bool, str]:
-        names = {item if isinstance(item, str) else item.get("name") for item in answer} if isinstance(answer, list) else set()
+        if not isinstance(answer, list):
+            names: set[str] = set()
+        else:
+            names = set()
+            for item in answer:
+                if isinstance(item, str):
+                    names.add(item)
+                elif isinstance(item, dict) and isinstance(item.get("name"), str):
+                    names.add(item["name"])
+                else:
+                    return False, "模块列表包含无法识别的条目"
         if names == set(expected):
             return True, ""
         missing = sorted(set(expected) - names)

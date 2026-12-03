@@ -8,7 +8,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Any
+from typing import Any, Literal
 
 
 @dataclass(frozen=True)
@@ -70,7 +70,7 @@ class Similarity:
         }
 
 
-@dataclass
+@dataclass(frozen=True)
 class MigrationProposal:
     """一条 ``inferred`` 迁移提案；永远 ``requires_confirmation``。"""
 
@@ -79,7 +79,7 @@ class MigrationProposal:
     target_modules: tuple[str, ...]  # head 侧模块
     similarities: dict[tuple[str, str], Similarity]  # (source, target) → 相似度
     evidence: tuple[Evidence, ...]
-    status: str = "requires_confirmation"
+    status: Literal["requires_confirmation"] = "requires_confirmation"
     reason: str = ""  # 推导依据的人可读说明
 
     def to_dict(self) -> dict[str, Any]:

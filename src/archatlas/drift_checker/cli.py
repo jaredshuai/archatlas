@@ -65,7 +65,7 @@ def main(argv: list[str] | None = None) -> int:
         observed = extract_observed(
             args.repo, source_modules=scope.checked_modules if scope.kind == "incremental" else None, files=files
         )
-    except (OSError, SyntaxError, ModelError, SourceError, ChangeSetError) as exc:
+    except (OSError, UnicodeError, SyntaxError, ModelError, SourceError, ChangeSetError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
     report = reconcile(args.repo.as_posix(), args.model.as_posix(), declared, observed, scope)

@@ -1,5 +1,5 @@
-"""最小只读 Atlas MCP Server：``uv run python -m spikes.atlas_mcp``。
+"""最小只读 Atlas MCP Server。
 
-把 ``spikes.drift_checker`` 的确定性对账引擎暴露为 MCP（stdio JSON-RPC 2.0）只读工具。
+统一入口：``uv run archatlas mcp``；实现复用 ``archatlas.drift_checker``。
 说明见同目录 README.md。
 """

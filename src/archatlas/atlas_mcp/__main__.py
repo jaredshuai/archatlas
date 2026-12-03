@@ -14,14 +14,23 @@ class _TextAsBinary:
 
     def __init__(self, text_stream: Any) -> None:
         self._stream = text_stream
+        self._buffer = b""
 
     def readline(self) -> bytes:
         line = self._stream.readline()
         return line.encode("utf-8") if isinstance(line, str) else line
 
     def read(self, size: int = -1) -> bytes:
-        chunk = self._stream.read(size)
-        return chunk.encode("utf-8") if isinstance(chunk, str) else chunk
+        if size < 0:
+            chunk = self._stream.read()
+            return self._buffer + (chunk.encode("utf-8") if isinstance(chunk, str) else chunk)
+        while len(self._buffer) < size:
+            chunk = self._stream.read(max(size - len(self._buffer), 1))
+            if not chunk:
+                break
+            self._buffer += chunk.encode("utf-8") if isinstance(chunk, str) else chunk
+        result, self._buffer = self._buffer[:size], self._buffer[size:]
+        return result
 
 
 def _read_frames(binary: Any) -> Iterator[bytes]:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Mapping
 from dataclasses import dataclass
+import re
 from typing import Any
 
 from .model import DeclaredGraph, DeclaredRef
@@ -130,7 +131,7 @@ class Report:
                     title = f" {ref.title!r}" if ref.title else ""
                     lines.append(f"- declared: `{ref.source} -> {ref.target}`{title} ({self.model}:{ref.line})")
                 for evidence in edge.observed:
-                    lines.append(f"- observed: `{evidence.file}:{evidence.line}` `{evidence.statement}`")
+                    lines.append(f"- observed: `{evidence.file}:{evidence.line}` {_code_span(evidence.statement)}")
                 lines.append("")
         if self.not_reconciled:
             lines.append(f"## not_reconciled ({len(self.not_reconciled)})")
@@ -140,6 +141,15 @@ class Report:
                 lines.append(f"- `{source} -> {target}` ({self.model}:{item['line']}): {item['reason']}")
             lines.append("")
         return "\n".join(lines)
+
+
+def _code_span(value: str) -> str:
+    """Render arbitrary evidence as a Markdown code span, including backticks."""
+    longest = max((len(match.group()) for match in re.finditer(r"`+", value)), default=0)
+    fence = "`" * (longest + 1)
+    if longest:
+        return f"{fence} {value} {fence}"
+    return f"{fence}{value}{fence}"
 
 
 def _names(items: tuple[str, ...]) -> str:

@@ -61,7 +61,7 @@ def snapshot_modules(repo: Path, commit: str, files: list[str] | None = None) ->
     by_module: dict[str, list[str]] = {}
     for path in files:
         parts = path.split("/", 1)
-        if len(parts) == 1 or parts[0] in SKIP_DIRS:
+        if len(parts) == 1 or any(part in SKIP_DIRS for part in path.split("/")):
             continue
         by_module.setdefault(parts[0], []).append(path)
 

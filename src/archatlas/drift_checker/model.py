@@ -199,7 +199,7 @@ class _Parser:
         if self._at("string"):
             self._next()
         else:
-            while self._at("word") and self._peek().text not in PROPERTY_KEYWORDS:
+            while self._at("word") and self._peek().line == key.line and self._peek().text not in PROPERTY_KEYWORDS:
                 self._next()
         return []
 

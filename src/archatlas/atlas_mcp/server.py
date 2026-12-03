@@ -232,7 +232,7 @@ def handle_message(request: dict[str, Any]) -> list[dict[str, Any]]:
         return [] if is_notification else [_error(request_id, _INVALID_REQUEST, "缺少 method")]
 
     if method == "notifications/initialized" or method.startswith("notifications/"):
-        return []  # 通知不回响应
+        return [] if is_notification else [_error(request_id, _INVALID_REQUEST, "带 id 的 notification 不是合法通知")]
     if method == "initialize":
         if is_notification:
             return []
@@ -263,7 +263,12 @@ def handle_message(request: dict[str, Any]) -> list[dict[str, Any]]:
             arguments = {}
         if not isinstance(arguments, dict):
             return [] if is_notification else [_error(request_id, _INVALID_PARAMS, "params.arguments 必须是对象")]
-        result = _call_tool(name, arguments)
+        try:
+            result = _call_tool(name, arguments)
+        except Exception as exc:  # noqa: BLE001 - RPC 边界必须保持会话存活
+            if is_notification:
+                return []
+            return [_error(request_id, _INTERNAL_ERROR, f"内部错误：{exc}")]
         return [] if is_notification else [{"jsonrpc": "2.0", "id": request_id, "result": result}]
     if is_notification:
         return []

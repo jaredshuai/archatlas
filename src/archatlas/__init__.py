@@ -4,4 +4,6 @@
 术语按 GLOSSARY.md：``observed`` / ``declared`` / ``inferred`` / ``confirmed``。
 """
 
-__version__ = "0.1.0"
+from importlib.metadata import version
+
+__version__ = version("archatlas")

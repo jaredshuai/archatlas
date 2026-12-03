@@ -1,4 +1,4 @@
-"""评测引擎入口：``uv run python -m spikes.benchmark --format markdown|json``。"""
+"""评测引擎入口：``uv run archatlas benchmark``。安装 wheel 后用 ``--fixtures`` 指定公开夹具目录。"""
 from __future__ import annotations
 
 import argparse
@@ -13,30 +13,33 @@ from archatlas.benchmark.strategies import AtlasQueries, NaiveScanner
 from archatlas.benchmark.tasks import Task, build_tasks
 
 def _repo_root() -> Path:
-    """向上找到含 examples/ 与 pyproject.toml 的仓库根；找不到时报错而不是算出一个错误路径。"""
+    """向上找到含 examples/ 与 pyproject.toml 的仓库根。"""
     for candidate in Path(__file__).resolve().parents:
         if (candidate / "examples").is_dir() and (candidate / "pyproject.toml").is_file():
             return candidate
-    raise RuntimeError("无法定位仓库根：未找到同时含 examples/ 与 pyproject.toml 的目录")
+    raise RuntimeError("无法定位仓库根：请通过 --fixtures 指定公开夹具目录")
 
-
-REPO_ROOT = _repo_root()
-EXAMPLES = REPO_ROOT / "examples"
 
 EXIT_OK = 0
 EXIT_ERROR = 1
+
+# 保留源码树下的兼容常量；安装 wheel 后请通过 --fixtures 显式提供夹具目录。
+EXAMPLES = Path(__file__).resolve().parents[3] / "examples"
 
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="spikes.benchmark", description="Agent A/B 对照评测：裸扫描 vs Atlas 只读查询，离线确定性模拟。")
     parser.add_argument("--format", choices=("markdown", "json"), default="markdown", help="输出格式，默认 markdown")
     parser.add_argument("--scratch", type=Path, default=None, help="任务 5 / 6 的临时副本目录；默认用系统临时目录并在结束后删除")
+    parser.add_argument("--fixtures", type=Path, default=None, help="公开夹具目录；安装 wheel 后必须显式提供")
     return parser
 
 
-def run_all(scratch: Path) -> dict[str, Any]:
+def run_all(scratch: Path, examples: Path | None = None) -> dict[str, Any]:
     """对全部任务跑 A / B 两组，返回结构化结果。"""
-    tasks = build_tasks(EXAMPLES, scratch)
+    if examples is None:
+        examples = _repo_root() / "examples"
+    tasks = build_tasks(examples, scratch)
     rows: list[dict[str, Any]] = []
     for task in tasks:
         a = NaiveScanner(task.fixture.repo).run(task)
@@ -140,12 +143,15 @@ def main(argv: Sequence[str] | None = None) -> int:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
     try:
+        examples = args.fixtures.resolve() if args.fixtures is not None else _repo_root() / "examples"
+        if not examples.is_dir():
+            raise RuntimeError(f"夹具目录不存在：{examples}")
         if args.scratch is not None:
             args.scratch.mkdir(parents=True, exist_ok=True)
-            result = run_all(args.scratch)
+            result = run_all(args.scratch, examples)
         else:
             with tempfile.TemporaryDirectory(prefix="atlas-benchmark-") as scratch:
-                result = run_all(Path(scratch))
+                result = run_all(Path(scratch), examples)
     except (OSError, ValueError, RuntimeError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
