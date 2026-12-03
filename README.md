@@ -22,7 +22,7 @@ ArchAtlas 把软件仓库当作需要长期维护的工程图来呈现：总图�
 
 ## 当前阶段
 
-ArchAtlas 处于**路线 B 机制验证**阶段：确定性漂移对账、离线 2D 活地图、只读 MCP 查询、身份迁移提案与 Agent A/B 评测基准都已有可运行的 Spike 实现（Python / TS / Java 三语言事实层），但尚未在真实仓库上通过 [Go/No-Go 验收](docs/VISION.md#44-gono-go-验收问题清单)。
+ArchAtlas 处于**路线 B 机制验证**阶段：确定性漂移对账（Python / TS / Java）、离线 2D 活地图、只读 MCP 查询、身份迁移提案、候选模型冷启动与 Agent A/B 评测基准都已有可运行实现，但尚未在真实仓库上通过 [Go/No-Go 验收](docs/VISION.md#44-gono-go-验收问题清单)。
 
 当前优先验证**路线 B：声明式活地图 + 确定性漂移核验**——由 Agent 根据代码、文档与人的确认建立并持续维护架构模型，再用少量确定性检查发现"代码变了但模型没有更新"。路线 A（代码优先自动恢复）作为对照。
 
@@ -38,20 +38,31 @@ uv sync
 uv run archatlas check --repo examples/mini-shop --model examples/mini-shop/arch/model.c4
 uv run archatlas check --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --changed-since HEAD
 
-# 2. 生成离线单文件 2D 活地图（双击即可打开）
+# 2. 冷启动：从源码 import 事实生成 candidate 草稿（默认不覆盖已有 .c4）
+uv run archatlas init --repo examples/mini-shop --out examples/mini-shop/arch/model.c4 --report candidate.json
+
+# 3. 生成离线单文件 2D 活地图（双击即可打开）
 uv run archatlas map --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/map.html
 
-# 3. 重构后的身份迁移提案（带证据、需人工确认）
+# 4. 重构后的身份迁移提案（带证据、需人工确认）
 uv run archatlas migrate --repo . --base <base-ref> --head <head-ref>
 
-# 4. 只读 MCP Server（stdio JSON-RPC 2.0，供 Agent 查询图谱）
+# 5. 只读 MCP Server（stdio JSON-RPC 2.0，供 Agent 查询图谱）
 uv run archatlas mcp
 
-# 5. Agent A/B 对照评测基准
+# 6. Agent A/B 对照评测基准
 uv run archatlas benchmark
 ```
 
 `uv run archatlas --help` 查看全部子命令；实现位于 `src/archatlas/`，`spikes/*` 保留为向后兼容的 re-export 层。
+
+## 冷启动：从陌生仓库生成候选模型
+
+不需要从零手敲 `.c4`。在既有仓库里运行一条命令，从源码里真实存在的跨模块 `import` 推导一份**候选草稿**，人只需审查、微调、确认边界。
+
+**它是 `candidate`，不是 `confirmed`。** 文件头部显式写明 `STATUS: CANDIDATE (generated from observed imports; requires human confirmation)`；每条关系都来自 `observed` 层的真实 import 并附代表性 `file:line`，但「这些目录就是业务模块边界」只是推断。生成器会把拿不准的地方列入待确认清单：没有跨模块依赖、孤岛模块、疑似公共基础模块（被 ≥60% 业务模块依赖）、非业务目录被跳过。默认拒绝覆盖已存在的 `.c4`，除非显式 `--force`——防止覆盖人工已确认的图纸。
+
+实现见 [src/archatlas/init_gen/](src/archatlas/init_gen/)，兼容入口见 [spikes/init_gen/](spikes/init_gen/)，细节见 [spikes/init_gen/README.md](spikes/init_gen/README.md)。
 
 ## 仓库导航
 
@@ -70,6 +81,9 @@ uv run archatlas benchmark
 | [AGENTS.md](AGENTS.md) | Agent 工作入口与工程纪律指针 |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) / [RELEASE.md](RELEASE.md) | 编码规范 / 提交与发版纪律 |
 | [scripts/](scripts/) | 本地工具：变更日志生成与检查、报告分层结构检查、公开仓脱敏守卫 |
+| [src/archatlas/init_gen/](src/archatlas/init_gen/) | 冷启动：从源码 import 事实生成 `candidate` LikeC4 草稿（需人工确认） |
+| [spikes/init_gen/](spikes/init_gen/) | `archatlas init` 的向后兼容入口；实现不在此复制 |
+
 
 ## 参与方式
 
