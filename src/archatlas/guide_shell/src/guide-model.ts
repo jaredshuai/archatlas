@@ -39,12 +39,100 @@ export type GuideNode = {
   sourcePaths?: string[];
 };
 
+/** 业务流转的泳道：角色、业务子系统或模块。 */
+export type GuideFlowLane = {
+  id: string;
+  label?: string;
+  kind?: "actor" | "system" | "module";
+  members?: string[];
+};
+
+/** 业务流转的一个步骤。端点是模型元素全限定名，或某条泳道的 id。 */
+export type GuideFlowStep = {
+  seq: number;
+  from: string;
+  to: string;
+  action: string;
+  note?: string;
+  laneFrom?: string;
+  laneTo?: string;
+  kind?: "sync" | "async" | "return" | "event";
+  /** 代码实证核对结论：matched / conceptual_only / missing_in_model。 */
+  observedMatch?: string;
+  /** 写回时补上的人话标签与 manifest 节点 id。 */
+  fromLabel?: string;
+  toLabel?: string;
+  fromNodeId?: string;
+  toNodeId?: string;
+};
+
+/** 一条业务流转。 */
+export type GuideFlow = {
+  id: string;
+  title?: string;
+  summary?: string;
+  evidence?: Evidence;
+  viewId?: string;
+  lanes?: GuideFlowLane[];
+  steps?: GuideFlowStep[];
+};
+
+/** 状态机里的一个状态。 */
+export type GuideMachineState = {
+  id: string;
+  label?: string;
+  kind?: "initial" | "normal" | "terminal" | "error";
+  note?: string;
+};
+
+/** 状态之间的一次迁移。 */
+export type GuideMachineTransition = {
+  from: string;
+  to: string;
+  event: string;
+  guard?: string;
+  note?: string;
+};
+
+/** 挂在某个模块下的局部状态机。 */
+export type GuideStateMachine = {
+  id: string;
+  title?: string;
+  entity?: string;
+  summary?: string;
+  evidence?: Evidence;
+  moduleId?: string;
+  viewId?: string;
+  states?: GuideMachineState[];
+  transitions?: GuideMachineTransition[];
+  /** 写回时补上的挂载位置：manifest 节点 id 与视图 id。 */
+  mountNodeIds?: string[];
+  mountViewIds?: string[];
+};
+
+/** 行为视图的核对结论。 */
+export type GuideBehaviorReport = {
+  findings?: Array<{
+    kind?: string;
+    message?: string;
+    hard?: boolean;
+    flowId?: string;
+    stepSeq?: number;
+    stateMachineId?: string;
+  }>;
+  hardFindings?: number;
+  observedMatch?: Array<{ flowId?: string; stepSeq?: number; match?: string }>;
+};
+
 export type GuideManifest = {
   schemaVersion?: string;
   generator?: string;
   evidencePolicy?: string;
   views?: GuideView[];
   nodes?: Record<string, GuideNode>;
+  flows?: GuideFlow[];
+  stateMachines?: GuideStateMachine[];
+  behavior?: GuideBehaviorReport;
   diagnostics?: {
     cycles?: Array<{ id?: string; members?: string[]; evidence?: Evidence }>;
     reverseEdges?: Array<{ source?: string; target?: string; evidence?: Evidence }>;
@@ -226,4 +314,101 @@ export function auditViewId(views: GuideView[]): string | undefined {
   const tagged = views.find((view) => view.layer === "audit");
   if (tagged) return tagged.id;
   return views.find((view) => view.id.startsWith("audit") || view.id.startsWith("eng_"))?.id;
+}
+
+/* ---------------- 业务流转与状态机 ---------------- */
+
+/** 端点与代码事实的核对结论。 */
+export const MATCH_MATCHED = "matched";
+export const MATCH_CONCEPTUAL = "conceptual_only";
+export const MATCH_MISSING = "missing_in_model";
+
+/**
+ * 核对结论的短标签。界面不直接显示 ``matched`` 这种机器词，
+ * 只说「代码实证」还是「概念流转」——读者关心的是这条边有没有代码依据。
+ */
+export function matchLabel(match: string | undefined): string {
+  switch (match) {
+    case MATCH_MATCHED:
+      return "代码实证";
+    case MATCH_MISSING:
+      return "模型脱节";
+    case MATCH_CONCEPTUAL:
+      return "概念流转";
+    default:
+      return "未核对";
+  }
+}
+
+/** 核对结论对应的证据色调。概念流转用 inferred 的琥珀色，模型脱节用告警色。 */
+export function matchTone(match: string | undefined): EvidenceTone {
+  if (match === MATCH_MATCHED) return "observed";
+  if (match === MATCH_MISSING) return "unknown";
+  return "inferred";
+}
+
+/** 业务流转的分组顺序：它不是层级视图，只是另一种读法。 */
+export const FLOW_GROUP_LABEL = "业务流转";
+
+/**
+ * 契约里有没有业务流转。没有这一段时，左侧导航不该出现空分组。
+ */
+export function hasFlows(manifest: GuideManifest): boolean {
+  return (manifest.flows ?? []).length > 0;
+}
+
+/**
+ * 某张视图上挂了哪些状态机。
+ *
+ * 挂载点有两条：``viewId`` 直接点名视图，或者 ``moduleId`` 指的模块出现在这张视图里。
+ * 顶层总览不挂状态机：L0 保持极简，状态机只出现在 L1/L2 的模块视图上。
+ */
+export function stateMachinesForView(
+  manifest: GuideManifest,
+  viewId: string,
+  viewLayer?: string,
+): GuideStateMachine[] {
+  const machines = manifest.stateMachines ?? [];
+  if (viewLayer === "overview") return [];
+  return machines.filter((machine) => {
+    if (machine.viewId === viewId) return true;
+    const mounted = machine.mountViewIds ?? [];
+    if (mounted.includes(viewId)) return true;
+    const nodes = machine.mountNodeIds ?? [];
+    const view = (manifest.views ?? []).find((item) => item.id === viewId);
+    const viewNodes = view?.nodeIds ?? [];
+    return nodes.some((nodeId) => viewNodes.includes(nodeId));
+  });
+}
+
+/**
+ * 端点在泳道里的归属：一个端点要么直接点名泳道，要么是某条泳道的成员。
+ */
+export function laneOfEndpoint(flow: GuideFlow, endpoint: string): GuideFlowLane | undefined {
+  const lanes = flow.lanes ?? [];
+  const direct = lanes.find((lane) => lane.id === endpoint);
+  if (direct) return direct;
+  return lanes.find((lane) => (lane.members ?? []).includes(endpoint));
+}
+
+/**
+ * 泳道的显示名。端点是模型元素时退回到元素本身，不编造名字。
+ */
+export function laneLabel(lane: GuideFlowLane | undefined, fallback: string): string {
+  return lane?.label || lane?.id || fallback;
+}
+
+/**
+ * 步骤的泳道 id。优先用作者写明的 ``laneFrom`` / ``laneTo``，
+ * 没有就按端点落在哪条泳道推断。
+ */
+export function stepLaneId(
+  flow: GuideFlow,
+  step: GuideFlowStep,
+  role: "from" | "to",
+): string | undefined {
+  const explicit = role === "from" ? step.laneFrom : step.laneTo;
+  if (explicit) return explicit;
+  const endpoint = role === "from" ? step.from : step.to;
+  return laneOfEndpoint(flow, endpoint)?.id;
 }

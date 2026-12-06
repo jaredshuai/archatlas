@@ -52,6 +52,14 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--layered", action="store_true", help="生成三层控密 .c4，并写出 guide-manifest.json")
     init.add_argument("--guide", help="guide-manifest.json 路径；只能与 --layered 同用，默认为 --out 同目录")
 
+    guide_check = subcommands.add_parser(
+        "guide-check",
+        help="核对业务流转/状态机契约与模型是否还指得到彼此：0 引用都在 / 2 有引用缺失 / 1 出错",
+    )
+    guide_check.add_argument("--model", required=True, help="LikeC4 模型文件（.c4）")
+    guide_check.add_argument("--guide", help="guide-manifest.json 路径；默认取 --model 同目录")
+    guide_check.add_argument("--format", choices=("markdown", "json"), default="markdown", help="输出格式，默认 markdown")
+
     map_ = subcommands.add_parser("map", help="生成离线单文件 2D 交互活地图")
     map_.add_argument("--repo", required=True, help="源码根目录")
     map_.add_argument("--model", required=True, help="LikeC4 模型文件（.c4）")
@@ -117,6 +125,13 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.guide:
             argv_ += ["--guide", args.guide]
         return init_main(argv_)
+    if args.command == "guide-check":
+        from archatlas.guide.check import main as guide_check_main
+
+        argv_ = ["--model", args.model, "--format", args.format]
+        if args.guide:
+            argv_ += ["--guide", args.guide]
+        return guide_check_main(argv_)
     if args.command == "map":
         from archatlas.map_viewer.cli import main as map_main
 
