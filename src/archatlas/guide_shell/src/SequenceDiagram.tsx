@@ -9,13 +9,7 @@
  * 时序图自己滚���，比把整张图缩到看不清更诚实。
  */
 import { useMemo } from "react";
-import {
-  laneLabel,
-  stepLaneId,
-  type GuideFlow,
-  type GuideFlowLane,
-  type GuideFlowStep,
-} from "./guide-model";
+import { laneLabel, stepLaneId, type GuideFlow, type GuideFlowLane, type GuideFlowStep } from "./guide-model";
 
 /** 泳道条的柔和配色：角色、模块、其它子系统各一族色。 */
 const LANE_TONES: Record<string, string> = {
@@ -31,6 +25,82 @@ const LANE_GAP = 16;
 const HEADER_HEIGHT = 64;
 const ROW_HEIGHT = 56;
 const ARROW_LABEL_OFFSET = 16;
+/** 动作标签的折行宽度与行高：超过宽度按字符拆行，避免横向溢出或压到生命线。 */
+const ACTION_LABEL_MAX_WIDTH = 150;
+const ACTION_LINE_HEIGHT = 14;
+
+/** 单个字符的估算宽度：CJK/全角按 12px，其余按 7px。 */
+function charWidth(char: string): number {
+  return /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(char) ? 12 : 7;
+}
+
+/** 标签折行后的实际占宽：取最长一行的估算宽度。 */
+function displayWidth(lines: string[]): number {
+  return Math.max(...lines.map((line) => [...line].reduce((sum, char) => sum + charWidth(char), 0)));
+}
+
+/**
+ * 标签中心点。默认落在箭头中点；如果中点正好压在中间某条生命线上，
+ * 就挪到相邻两条生命线之间的空档，避免长标签横穿生命线。
+ */
+function labelCenter(
+  fromX: number,
+  toX: number,
+  labelWidth: number,
+  lifelines: number[],
+  rightEdge: number,
+): number {
+  const mid = (fromX + toX) / 2;
+  if (Math.abs(fromX - toX) < 1) {
+    const rightSide = fromX + labelWidth / 2 + 12;
+    if (rightSide + labelWidth / 2 <= rightEdge - 4) return rightSide;
+    return fromX - labelWidth / 2 - 12;
+  }
+  const left = Math.min(fromX, toX);
+  const right = Math.max(fromX, toX);
+  const stops = [...new Set(lifelines)].sort((leftX, rightX) => leftX - rightX);
+  const candidates: number[] = [];
+  for (let index = 0; index + 1 < stops.length; index += 1) {
+    const segmentLeft = Math.max(stops[index], left);
+    const segmentRight = Math.min(stops[index + 1], right);
+    if (segmentRight - segmentLeft < labelWidth) continue;
+    const center = (segmentLeft + segmentRight) / 2;
+    if (center - labelWidth / 2 < 4 || center + labelWidth / 2 > rightEdge - 4) continue;
+    candidates.push(center);
+  }
+  if (candidates.length === 0) return mid;
+  return candidates.reduce(
+    (best, candidate) => (Math.abs(candidate - mid) < Math.abs(best - mid) ? candidate : best),
+    candidates[0],
+  );
+}
+
+/** 把长动作标签拆成多行，优先在空格处断行，中文按字符折行。 */
+function wrapActionLabel(label: string): string[] {
+  const lines: string[] = [];
+  let current = "";
+  let width = 0;
+  for (const char of label) {
+    const next = charWidth(char);
+    if (width + next > ACTION_LABEL_MAX_WIDTH && current.length > 0) {
+      const breakAt = current.lastIndexOf(" ");
+      const insideWord = /[A-Za-z0-9_]/.test(char);
+      if (insideWord && breakAt > 0) {
+        lines.push(current.slice(0, breakAt).trimEnd());
+        current = current.slice(breakAt + 1);
+        width = [...current].reduce((sum, item) => sum + charWidth(item), 0);
+      } else {
+        lines.push(current);
+        current = "";
+        width = 0;
+      }
+    }
+    current += char;
+    width += next;
+  }
+  if (current.length > 0) lines.push(current);
+  return lines.length > 0 ? lines : [label];
+}
 
 type Props = {
   flow: GuideFlow;
@@ -77,6 +147,15 @@ export function SequenceDiagram({ flow, activeSeq, onSelect }: Props) {
     () => [...(flow.steps ?? [])].sort((left, right) => left.seq - right.seq),
     [flow.steps],
   );
+  const actionLines = useMemo(() => {
+    const lines = new Map<number, string[]>();
+    for (const step of steps) {
+      lines.set(step.seq, wrapActionLabel(step.action || `${step.seq}`));
+    }
+    return lines;
+  }, [steps]);
+  const maxActionLines = Math.max(1, ...[...actionLines.values()].map((lines) => lines.length));
+  const headerHeight = HEADER_HEIGHT + (maxActionLines - 1) * ACTION_LINE_HEIGHT;
 
   if (lanes.length === 0 || steps.length === 0) {
     return (
@@ -87,7 +166,7 @@ export function SequenceDiagram({ flow, activeSeq, onSelect }: Props) {
   }
 
   const width = LANE_GAP * 2 + lanes.length * (LANE_WIDTH + LANE_GAP) - LANE_GAP;
-  const height = HEADER_HEIGHT + steps.length * ROW_HEIGHT + 32;
+  const height = headerHeight + steps.length * ROW_HEIGHT + 32;
 
   return (
     <div className="seq-wrap">
@@ -145,7 +224,7 @@ export function SequenceDiagram({ flow, activeSeq, onSelect }: Props) {
               key={lane.id}
               className="seq-lifeline"
               x1={x}
-              y1={HEADER_HEIGHT - 8}
+              y1={headerHeight - 8}
               x2={x}
               y2={height - 24}
             />
@@ -154,7 +233,7 @@ export function SequenceDiagram({ flow, activeSeq, onSelect }: Props) {
 
         {/* 步骤箭头 */}
         {steps.map((step, index) => {
-          const y = HEADER_HEIGHT + index * ROW_HEIGHT + ROW_HEIGHT / 2;
+          const y = headerHeight + index * ROW_HEIGHT + ROW_HEIGHT / 2;
           const fromLane = stepLaneId(flow, step, "from");
           const toLane = stepLaneId(flow, step, "to");
           const fromX = fromLane ? positions.get(fromLane) : undefined;
@@ -162,7 +241,8 @@ export function SequenceDiagram({ flow, activeSeq, onSelect }: Props) {
           if (fromX === undefined || toX === undefined) return null;
           const active = activeSeq === step.seq;
           const label = step.action || `${step.seq}`;
-          const mid = (fromX + toX) / 2;
+          const labelLines = actionLines.get(step.seq) ?? [label];
+          const labelX = labelCenter(fromX, toX, displayWidth(labelLines), [...positions.values()], width);
           return (
             <g
               key={step.seq}
@@ -190,19 +270,27 @@ export function SequenceDiagram({ flow, activeSeq, onSelect }: Props) {
               <text className="seq-seq-num" x={fromX} y={y + 4} textAnchor="middle">
                 {step.seq}
               </text>
-              <text className="seq-action" x={mid} y={y - ARROW_LABEL_OFFSET} textAnchor="middle">
-                {label}
-              </text>
+              {labelLines.map((line, lineIndex) => (
+                <text
+                  key={lineIndex}
+                  className="seq-action"
+                  x={labelX}
+                  y={y - ARROW_LABEL_OFFSET - (labelLines.length - 1 - lineIndex) * ACTION_LINE_HEIGHT}
+                  textAnchor="middle"
+                >
+                  {line}
+                </text>
+              ))}
               {step.kind === "return" ? (
-                <text className="seq-kind" x={mid} y={y + 18} textAnchor="middle">
+                <text className="seq-kind" x={labelX} y={y + 18} textAnchor="middle">
                   返回
                 </text>
               ) : step.kind === "async" ? (
-                <text className="seq-kind" x={mid} y={y + 18} textAnchor="middle">
+                <text className="seq-kind" x={labelX} y={y + 18} textAnchor="middle">
                   异步
                 </text>
               ) : step.kind === "event" ? (
-                <text className="seq-kind" x={mid} y={y + 18} textAnchor="middle">
+                <text className="seq-kind" x={labelX} y={y + 18} textAnchor="middle">
                   事件
                 </text>
               ) : null}

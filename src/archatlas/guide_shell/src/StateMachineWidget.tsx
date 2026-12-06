@@ -15,6 +15,32 @@ const NODE_HEIGHT = 46;
 const COLUMN_GAP = 72;
 const ROW_GAP = 30;
 const MARGIN = 28;
+/** 同列状态之间绕行的弧线外凸距离，参与 viewBox 计算。 */
+const ARC_BULGE = 46;
+/** 标签框相对基线的高度与下沉量，留给文字不被裁切。 */
+const LABEL_ASCENT = 12;
+const LABEL_DESCENT = 4;
+/** viewBox 四周的呼吸留白。 */
+const VIEW_PADDING = 12;
+
+type Point = { x: number; y: number };
+
+type ArcGeometry = {
+  path: string;
+  midX: number;
+  midY: number;
+  /** 贝塞尔曲线的起点、两个控制点与终点；凸包可安全包住弧线。 */
+  points: Point[];
+};
+
+/** 估算 SVG 文本宽度：CJK/全角按 12px，其余按 7px。 */
+function textWidth(text: string): number {
+  let width = 0;
+  for (const char of text) {
+    width += /[\u2E80-\u9FFF\uF900-\uFAFF\uFF00-\uFFEF]/.test(char) ? 12 : 7;
+  }
+  return width;
+}
 
 type Props = {
   machine: GuideStateMachine;
@@ -36,38 +62,71 @@ type Placed = {
   y: number;
 };
 
+type GeometryEdge = {
+  key: string;
+  transition: GuideMachineTransition;
+  arc: ArcGeometry;
+  label: string;
+};
+
 /**
- * 分层布局：从初态出发的 BFS 层号。没有初态时按声明顺序当第一层。
- * 层号相同的状态竖向排开，层与层之间横向推进。
+ * 分层布局：从初态出发的 BFS 层号。没有初态时取入度为 0 的起点；
+ * 整张图都是环（没有入度 0 的节点）时退化为按声明顺序挑一个根。
+ * 层号相同的状态竖向排开，层与层之间横向推进；不可达或独立成环的
+ * 状态在已分层列之后各占一列，保证不会全部叠在最左侧。
  */
 function layout(states: GuideMachineState[], transitions: GuideMachineTransition[]): Placed[] {
-  const ids = states.map((state) => state.id);
-  const initial = states.find((state) => state.kind === "initial");
+  const stateIds = new Set(states.map((state) => state.id));
+  const outgoing = new Map<string, GuideMachineTransition[]>();
+  const indegree = new Map<string, number>(states.map((state) => [state.id, 0]));
+
+  for (const transition of transitions) {
+    if (!stateIds.has(transition.from) || !stateIds.has(transition.to)) continue;
+    const list = outgoing.get(transition.from);
+    if (list) list.push(transition);
+    else outgoing.set(transition.from, [transition]);
+    indegree.set(transition.to, (indegree.get(transition.to) ?? 0) + 1);
+  }
+
   const depth = new Map<string, number>();
   const queue: string[] = [];
+  const roots: string[] = [];
+  const initial = states.find((state) => state.kind === "initial");
   if (initial) {
-    depth.set(initial.id, 0);
-    queue.push(initial.id);
+    roots.push(initial.id);
+  } else {
+    for (const state of states) {
+      if ((indegree.get(state.id) ?? 0) === 0) roots.push(state.id);
+    }
+    // 纯环：没有天然起点时从第一个状态开始 BFS，环上的回边不会重排。
+    if (roots.length === 0 && states.length > 0) roots.push(states[0].id);
   }
-  for (const id of ids) {
-    if (!depth.has(id)) depth.set(id, 0);
+  for (const root of roots) {
+    depth.set(root, 0);
+    queue.push(root);
   }
+
   while (queue.length > 0) {
     const current = queue.shift();
     if (current === undefined) break;
     const level = depth.get(current) ?? 0;
-    for (const transition of transitions) {
-      if (transition.from !== current) continue;
-      const next = depth.get(transition.to);
-      // 只在没有更深路径时推进；回边不参与分层，避免环把层号推成无穷。
-      if (next === undefined || next < level + 1) {
-        if (next === undefined) {
-          depth.set(transition.to, level + 1);
-          queue.push(transition.to);
-        }
-      }
+    for (const transition of outgoing.get(current) ?? []) {
+      // BFS 首次到达即最短层号；回边、自环与已分层节点都不再推进。
+      if (depth.has(transition.to)) continue;
+      depth.set(transition.to, level + 1);
+      queue.push(transition.to);
     }
   }
+
+  // 兜底：不可达节点与其它纯环各自补一列，接在已分层列之后。
+  let nextFallback = (depth.size > 0 ? Math.max(...depth.values()) : -1) + 1;
+  for (const state of states) {
+    if (!depth.has(state.id)) {
+      depth.set(state.id, nextFallback);
+      nextFallback += 1;
+    }
+  }
+
   const byLevel = new Map<number, GuideMachineState[]>();
   for (const state of states) {
     const level = depth.get(state.id) ?? 0;
@@ -93,28 +152,46 @@ function layout(states: GuideMachineState[], transitions: GuideMachineTransition
 }
 
 /** 弧线的控制点。水平错开让回边和并行边分得开。 */
-function arcPath(
-  from: Placed,
-  to: Placed,
-): { path: string; midX: number; midY: number } {
+function arcPath(from: Placed, to: Placed): ArcGeometry {
   const startX = from.x + NODE_WIDTH / 2;
   const startY = from.y + NODE_HEIGHT / 2;
   const endX = to.x + NODE_WIDTH / 2;
   const endY = to.y + NODE_HEIGHT / 2;
   if (Math.abs(from.x - to.x) < 1) {
     // 同一层内或自环：从右侧绕出去再回来。
-    const bulge = 46;
-    const path = `M ${startX + NODE_WIDTH / 2} ${startY} C ${startX + NODE_WIDTH / 2 + bulge} ${
-      startY - bulge
-    }, ${startX + NODE_WIDTH / 2 + bulge} ${endY - bulge}, ${endX + NODE_WIDTH / 2} ${endY}`;
-    return { path, midX: startX + NODE_WIDTH / 2 + bulge * 0.75, midY: (startY + endY) / 2 };
+    const edgeX = startX + NODE_WIDTH / 2;
+    const bulgeX = edgeX + ARC_BULGE;
+    const path = `M ${edgeX} ${startY} C ${bulgeX} ${startY - ARC_BULGE}, ${bulgeX} ${
+      endY - ARC_BULGE
+    }, ${edgeX} ${endY}`;
+    return {
+      path,
+      midX: edgeX + ARC_BULGE * 0.75,
+      midY: (startY + endY) / 2,
+      points: [
+        { x: edgeX, y: startY },
+        { x: bulgeX, y: startY - ARC_BULGE },
+        { x: bulgeX, y: endY - ARC_BULGE },
+        { x: edgeX, y: endY },
+      ],
+    };
   }
   const forward = to.x > from.x;
   const offset = forward ? NODE_WIDTH / 2 + 10 : -(NODE_WIDTH / 2 + 10);
   const path = `M ${startX + offset} ${startY} C ${startX + offset * 2.2} ${startY}, ${
     endX - offset * 2.2
   } ${endY}, ${endX - offset} ${endY}`;
-  return { path, midX: (startX + endX) / 2 + offset * 0.7, midY: (startY + endY) / 2 - 8 };
+  return {
+    path,
+    midX: (startX + endX) / 2 + offset * 0.7,
+    midY: (startY + endY) / 2 - 8,
+    points: [
+      { x: startX + offset, y: startY },
+      { x: startX + offset * 2.2, y: startY },
+      { x: endX - offset * 2.2, y: endY },
+      { x: endX - offset, y: endY },
+    ],
+  };
 }
 
 export function StateMachineWidget({ machine, onSelect }: Props) {
@@ -122,21 +199,60 @@ export function StateMachineWidget({ machine, onSelect }: Props) {
   const transitions = machine.transitions ?? [];
   const placed = useMemo(() => layout(states, transitions), [states, transitions]);
   const byId = useMemo(() => new Map(placed.map((item) => [item.state.id, item])), [placed]);
+  const geometry = useMemo(() => {
+    if (placed.length === 0) {
+      return { minX: 0, minY: 0, width: 0, height: 0, edges: [] as GeometryEdge[] };
+    }
+    let minX = Number.POSITIVE_INFINITY;
+    let minY = Number.POSITIVE_INFINITY;
+    let maxX = Number.NEGATIVE_INFINITY;
+    let maxY = Number.NEGATIVE_INFINITY;
+    const include = (x: number, y: number) => {
+      minX = Math.min(minX, x);
+      minY = Math.min(minY, y);
+      maxX = Math.max(maxX, x);
+      maxY = Math.max(maxY, y);
+    };
+
+    for (const item of placed) {
+      include(item.x, item.y);
+      include(item.x + NODE_WIDTH, item.y + NODE_HEIGHT);
+    }
+
+    const edges: GeometryEdge[] = [];
+    for (const transition of transitions) {
+      const from = byId.get(transition.from);
+      const to = byId.get(transition.to);
+      if (!from || !to) continue;
+      const arc = arcPath(from, to);
+      const label = `${transition.event}${transition.guard ? ` [${transition.guard}]` : ""}`;
+      for (const point of arc.points) include(point.x, point.y);
+      const halfLabel = textWidth(label) / 2;
+      include(arc.midX - halfLabel, arc.midY - LABEL_ASCENT);
+      include(arc.midX + halfLabel, arc.midY + LABEL_DESCENT);
+      edges.push({ key: `${transition.from}->${transition.to}`, transition, arc, label });
+    }
+
+    return {
+      minX: Math.floor(minX - VIEW_PADDING),
+      minY: Math.floor(minY - VIEW_PADDING),
+      width: Math.ceil(maxX - minX + VIEW_PADDING * 2),
+      height: Math.ceil(maxY - minY + VIEW_PADDING * 2),
+      edges,
+    };
+  }, [placed, byId, transitions]);
 
   if (states.length === 0) {
     return <p className="muted">这张状态机还没有状态。</p>;
   }
 
-  const columns = placed.reduce((max, item) => Math.max(max, item.x), 0) + NODE_WIDTH + MARGIN;
-  const rows = placed.reduce((max, item) => Math.max(max, item.y), 0) + NODE_HEIGHT + MARGIN;
-
   return (
     <div className="sm-wrap">
       <svg
         className="sm-svg"
-        viewBox={`0 0 ${columns} ${rows}`}
-        width={columns}
-        height={rows}
+        viewBox={`${geometry.minX} ${geometry.minY} ${geometry.width} ${geometry.height}`}
+        width={geometry.width}
+        height={geometry.height}
         role="img"
         aria-label={`${machine.title ?? machine.id} 状态机`}
       >
@@ -154,12 +270,7 @@ export function StateMachineWidget({ machine, onSelect }: Props) {
           </marker>
         </defs>
 
-        {transitions.map((transition) => {
-          const from = byId.get(transition.from);
-          const to = byId.get(transition.to);
-          if (!from || !to) return null;
-          const arc = arcPath(from, to);
-          const key = `${transition.from}->${transition.to}`;
+        {geometry.edges.map(({ key, transition, arc, label }) => {
           return (
             <g
               key={key}
@@ -192,8 +303,7 @@ export function StateMachineWidget({ machine, onSelect }: Props) {
             >
               <path className="sm-edge-line" d={arc.path} markerEnd="url(#sm-arrow)" />
               <text className="sm-edge-label" x={arc.midX} y={arc.midY} textAnchor="middle">
-                {transition.event}
-                {transition.guard ? ` [${transition.guard}]` : ""}
+                {label}
               </text>
             </g>
           );

@@ -765,6 +765,18 @@ def _check_flow(
     for lane in flow.lanes:
         if lane.external:
             continue
+        if not lane.members:
+            findings.append(
+                BehaviorFinding(
+                    kind="missing_element",
+                    message=(
+                        f"flows[{flow.id}].lanes[{lane.id}] 是非 actor 泳道但没有成员，"
+                        f"无法落到 model.c4 里的元素"
+                    ),
+                    flow_id=flow.id,
+                )
+            )
+            continue
         for member in lane.members:
             if member not in facts.elements:
                 findings.append(
@@ -784,7 +796,7 @@ def _check_flow(
                         kind="missing_element",
                         message=(
                             f"flows[{flow.id}].steps[{step.seq}].{role} 的 {endpoint!r} "
-                            f"既不是泳道 id，也不是 model.c4 里的元素"
+                            f"无法解析到 model.c4 里的元素（既不是已有元素，也不是成员齐全的泳道）"
                         ),
                         flow_id=flow.id,
                         step_seq=step.seq,
@@ -824,7 +836,9 @@ def _resolve_endpoint(
     """解析一个端点。
 
     先按模型元素全限定名解析；元素不存在时再按泳道 id 解析：外部角色泳道是
-    ``external``，模型之外的元素不算缺失；其余泳道取它的成员。
+    ``external``，模型之外的元素不算缺失；其余泳道必须成员齐全且都能在
+    ``model.c4`` 里找到，否则视为缺失（``missing``），让步骤核对落到
+    ``missing_in_model``，而不是被误判成 ``conceptual_only``。
     """
     if endpoint in facts.elements:
         return _Endpoint("resolved", (endpoint,))
@@ -832,6 +846,10 @@ def _resolve_endpoint(
     if lane is not None:
         if lane.external:
             return _Endpoint("external")
+        if not lane.members:
+            return _Endpoint("missing")
+        if any(member not in facts.elements for member in lane.members):
+            return _Endpoint("missing")
         return _Endpoint("resolved", tuple(lane.members))
     return _Endpoint("missing")
 

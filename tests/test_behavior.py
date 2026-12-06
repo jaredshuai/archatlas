@@ -209,6 +209,39 @@ def test_analyze_behavior_marks_matched_conceptual_and_missing(tmp_path: Path):
     assert any(finding.step_seq == 3 for finding in report.hard_findings)
 
 
+def test_analyze_behavior_flags_empty_non_actor_lane(tmp_path: Path):
+    model, _repo = _make_repo(tmp_path)
+    document = _document()
+    document["flows"][0]["lanes"].append(
+        {"id": "ghost", "label": "空泳道", "kind": "module", "members": []}
+    )
+
+    report = analyze_behavior(document, model)
+
+    assert any(
+        "ghost" in finding.message and "没有成员" in finding.message
+        for finding in report.hard_findings
+    )
+
+
+def test_analyze_behavior_missing_lane_member_is_missing_in_model(tmp_path: Path):
+    model, _repo = _make_repo(tmp_path)
+    document = _document()
+    document["flows"][0]["lanes"].append(
+        {"id": "ghost", "label": "幽灵", "kind": "module", "members": ["shop.ghost"]}
+    )
+    # 指向一个成员不在 model.c4 里的泳道：以前会被降级成 conceptual_only。
+    document["flows"][0]["steps"][1]["to"] = "ghost"
+
+    report = analyze_behavior(document, model)
+
+    assert report.match_of("place-order", 2) == MATCH_MISSING
+    assert any(
+        finding.step_seq == 2 and finding.kind == "missing_element"
+        for finding in report.hard_findings
+    )
+
+
 def test_analyze_behavior_checks_state_machine_mount_and_view(tmp_path: Path):
     model, _repo = _make_repo(tmp_path)
     document = _document()
