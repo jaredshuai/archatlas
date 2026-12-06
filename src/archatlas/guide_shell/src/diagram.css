@@ -1,0 +1,188 @@
+/*
+ * 注入 LikeC4 shadow root 的画布样式。目标是把默认的饱和蓝块换成「工程图纸」观感：
+ * 纸白底、墨线，证据只体现在节点左侧色条和连线颜色上。
+ *
+ * 三条约束决定了这里的写法：
+ * 1. LikeC4 用 `#id :is([data-likec4-color="x"])` 写调色板变量，特异性高于类选择器，覆盖要加 !important。
+ * 2. 容器节点把 `--_border-transparency` 写在 inline style 上，同样要 !important。
+ * 3. 边标签是 `.react-flow__edgelabel-renderer` 下独立的节点，不是 `.likec4-edge-container` 的后代，
+ *    所以标签读不到连线上的调色板变量，只能直接覆盖。
+ *
+ * `--aa-*` 定义在外层 :root，会继承进 shadow root，主题切换不需要在这里重复一份。
+ */
+
+/* 画布底色交给外壳的图纸背景 */
+.likec4-shadow-root {
+  background: transparent !important;
+}
+
+/* 所有颜色都退成同一套纸白底 + 墨线，证据不再靠整块填充色表达 */
+.likec4-element-node[data-likec4-color] {
+  --likec4-palette-fill: var(--aa-node-fill) !important;
+  --likec4-palette-stroke: var(--aa-ink) !important;
+  --likec4-palette-hiContrast: var(--aa-ink) !important;
+  --likec4-palette-loContrast: var(--aa-muted) !important;
+}
+
+/*
+ * 容器节点：CAD 里的边界标注，不是一块色板。
+ * 填充色直接给图纸底色，视觉上就等于透明；不要写 `transparent`——LikeC4 会把它
+ * 塞进 oklab 的 color-mix 里，算出来是纯黑。`--_*-transparency` 也保持默认，
+ * 它们的语义不是「透明度百分比」，覆盖后边界会整个消失。
+ */
+.likec4-compound-node[data-likec4-color] {
+  --likec4-palette-fill: var(--aa-paper) !important;
+  --likec4-palette-stroke: var(--aa-ink) !important;
+  --likec4-palette-hiContrast: var(--aa-muted) !important;
+}
+
+.likec4-compound-node {
+  border-radius: var(--aa-radius) !important;
+}
+
+/*
+ * 证据色条：按 LikeC4 调色板名反查证据层。
+ * 通用兜底必须写在具体颜色之前——两者特异性相同，后写的会赢。
+ */
+.likec4-element-node[data-likec4-color] {
+  --aa-ev: var(--aa-ev-unknown);
+  isolation: isolate;
+}
+.likec4-element-node[data-likec4-color="blue"] {
+  --aa-ev: var(--aa-ev-observed);
+}
+.likec4-element-node[data-likec4-color="indigo"] {
+  --aa-ev: var(--aa-ev-declared);
+}
+.likec4-element-node[data-likec4-color="amber"] {
+  --aa-ev: var(--aa-ev-inferred);
+}
+.likec4-element-node[data-likec4-color="green"] {
+  --aa-ev: var(--aa-ev-confirmed);
+}
+
+.likec4-element-node[data-likec4-color]::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  bottom: auto;
+  width: 5px;
+  height: 100% !important;
+  z-index: 2;
+  border-radius: var(--aa-radius) 0 0 var(--aa-radius);
+  background: var(--aa-ev);
+}
+
+/* 节点外形：细墨线 + 小圆角，去掉 LikeC4 默认的厚投影 */
+.likec4-element-shape {
+  border-radius: var(--aa-radius) !important;
+  box-shadow: 0 1px 0 var(--aa-line) !important;
+  outline: 1.5px solid var(--aa-ink);
+  outline-offset: -1.5px;
+}
+
+.likec4-element-node[data-likec4-hovered="true"] .likec4-element-shape {
+  outline-color: var(--aa-accent);
+  box-shadow: 0 2px 10px color-mix(in srgb, var(--aa-accent) 22%, transparent) !important;
+}
+
+/* 选中描边：默认是 4px 的调色板色，改成 2px 强调色 */
+.likec4-shape-outline {
+  border-width: 2px !important;
+  border-color: var(--aa-accent) !important;
+  border-radius: calc(var(--aa-radius) + 3px) !important;
+}
+
+.likec4-element-title {
+  font-size: 28px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+.likec4-element-description {
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.likec4-compound-title {
+  font-size: 12px !important;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--aa-muted) !important;
+}
+
+/* 连线：证据决定线色。线型保持 LikeC4 的语义，不在这里改 */
+.likec4-edge-container[data-likec4-color] {
+  --likec4-palette-relation-stroke: var(--aa-ink) !important;
+}
+.likec4-edge-container[data-likec4-color="blue"] {
+  --likec4-palette-relation-stroke: var(--aa-ev-observed) !important;
+}
+.likec4-edge-container[data-likec4-color="indigo"] {
+  --likec4-palette-relation-stroke: var(--aa-ev-declared) !important;
+}
+.likec4-edge-container[data-likec4-color="amber"] {
+  --likec4-palette-relation-stroke: var(--aa-ev-inferred) !important;
+}
+.likec4-edge-container[data-likec4-color="green"] {
+  --likec4-palette-relation-stroke: var(--aa-ev-confirmed) !important;
+}
+
+.react-flow__edge-path {
+  stroke-width: 1.75px;
+}
+
+.likec4-edge-container[data-likec4-hovered="true"] .react-flow__edge-path,
+.likec4-edge-container[data-edge-active="true"] .react-flow__edge-path {
+  stroke-width: 2.75px;
+}
+
+/* 边标签：默认是深色半透明胶囊，在图纸底上读不清。标签拿不到连线上的证据色，统一用墨色 */
+.likec4-edge-label {
+  background: var(--aa-node-fill) !important;
+  border-radius: 3px !important;
+  padding: 2px 6px !important;
+  outline: 1px solid var(--aa-line);
+  outline-offset: -1px;
+}
+
+.likec4-edge-label__text {
+  font-size: 16px !important;
+  font-weight: 500;
+  color: var(--aa-ink) !important;
+}
+
+/*
+ * LikeC4 自带的左上导航面板和壳的顶栏重复（同一个视图标题、两套切换器），直接隐藏。
+ * 搜索仍可用 Ctrl+K 唤起；视图切换走顶栏的面包屑和「视图索引」。
+ */
+.likec4-navigation-panel__root {
+  display: none !important;
+}
+
+.react-flow__attribution {
+  display: none !important;
+}
+
+/* 缩放控件：跟外壳同一套纸感 */
+.react-flow__controls {
+  border: 1px solid var(--aa-line) !important;
+  border-radius: var(--aa-radius) !important;
+  overflow: hidden;
+  box-shadow: none !important;
+  gap: 0 !important;
+}
+
+.react-flow__controls-button {
+  background: var(--aa-node-fill) !important;
+  border-bottom: 1px solid var(--aa-line) !important;
+  color: var(--aa-muted) !important;
+  fill: currentcolor !important;
+}
+
+.react-flow__controls-button:hover {
+  background: var(--aa-paper-2) !important;
+  color: var(--aa-accent) !important;
+}
