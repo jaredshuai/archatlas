@@ -58,9 +58,14 @@ def build_parser() -> argparse.ArgumentParser:
     map_.add_argument("--out", required=True, help="输出 HTML 路径")
     map_.add_argument(
         "--renderer",
-        choices=("auto", "likec4", "legacy"),
+        choices=("auto", "likec4", "legacy", "guide"),
         default="legacy",
-        help="legacy 是 v0.1 离线 HTML；likec4 调用官方 1.61.1；auto 在缺少 CLI 时回退 legacy",
+        help=(
+            "legacy = 零 Node 轻量离线 HTML；"
+            "likec4 = 官方原生单文件 HTML；"
+            "guide = 官方 ReactLikeC4 + 左图右旁白薄导览壳单文件 HTML；"
+            "auto 在缺少 CLI 时回退 legacy"
+        ),
     )
 
     migrate = subcommands.add_parser("migrate", help="对比两个 git 提交，推导重构身份迁移提案")

@@ -1,6 +1,6 @@
 [project]
 name = "archatlas"
-version = "0.1.1"
+version = "0.2.0"
 description = "ArchAtlas: declarative living architecture maps with deterministic code verification."
 requires-python = ">=3.10"
 dependencies = []
@@ -17,6 +17,12 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/archatlas", "spikes"]
+exclude = [
+  "**/node_modules",
+  "**/node_modules/**",
+  "src/archatlas/guide_shell/dist",
+  "src/archatlas/guide_shell/dist/**",
+]
 
 [tool.uv]
 # 可安装包：uv 会构建并安装 archatlas，`uv run archatlas` 开箱即用。

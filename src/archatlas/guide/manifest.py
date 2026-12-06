@@ -97,6 +97,7 @@ def _view_dict(view: ProjectedView) -> dict[str, Any]:
         "narration": view.narration,
         "narrationEvidence": view.narration_evidence,
         "nodeBudget": view.budget.to_dict(),
+        "nodeIds": list(view.node_ids),
         "edges": [
             {"source": edge.source, "target": edge.target, "kind": edge.kind, "evidence": edge.evidence}
             for edge in view.edges

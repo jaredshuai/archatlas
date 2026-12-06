@@ -10,7 +10,7 @@ ArchAtlas 的核心契约只有一条：**`arch/model.c4` 是设计声明（`dec
 ```bash
 # 安装 ArchAtlas（统一 CLI；尚未发布到 PyPI 时从源码装）
 uv tool install git+https://github.com/jaredshuai/archatlas@main
-uv run archatlas --version    # archatlas 0.1.1
+uv run archatlas --version    # archatlas 0.2.0
 ```
 
 > 所有接入命令统一使用 `uv run archatlas ...`。
@@ -110,7 +110,7 @@ cp templates/hooks/pre-push-drift-check.sh .git/hooks/pre-push && chmod +x .git/
 uv run archatlas map --repo . --model arch/model.c4 --out archatlas-map.html
 ```
 
-单文件、零外链、双击即开。总图看拓扑，点模块下钻内部结构，点连线看 `Declared` / `Observed` 双层证据，漂移边红色高亮。默认 `--renderer legacy`，不依赖 Node。本机有官方 LikeC4 1.61.1 时可以用 `--renderer likec4`；它会拒绝 stderr 假绿，并清掉字体 CSS 里的外链。冷启动若要三层控密草稿，给 `init` 加上 `--layered`，同目录会多一份 [guide-manifest.json 契约](../src/archatlas/guide/README.md)。
+单文件、零外链、双击即开。总图看拓扑，点模块下钻内部结构，点连线看 `Declared` / `Observed` 双层证据，漂移边红色高亮。默认 `--renderer legacy`，不依赖 Node。本机有官方 LikeC4 1.61.1 时可以用 `--renderer likec4`；它会拒绝 stderr 假绿，并清掉字体 CSS 里的外链。`--renderer guide` 是同一套官方图加上左图右旁白的薄壳，字体不走外链。`auto` 缺少 CLI 时仍回退 `legacy`。冷启动若要三层控密草稿，给 `init` 加上 `--layered`，同目录会多一份 [guide-manifest.json 契约](../src/archatlas/guide/README.md)。
 
 ## 日常：三个习惯
 

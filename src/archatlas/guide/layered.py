@@ -2,7 +2,8 @@
 
 L0 保留全部一级模块，超预算就在 manifest 里判失败，不靠删节点装成合格总图。
 L1 每个模块一张：容器必留；子包要么全部放上，要么全部改去 L2，避免半展开丢边；
-邻居按名字顺序能放进 8/8 才放。关系 kind 只用 ``biz``，人话动词留空占位。
+邻居按名字顺序能放进 8/8 才放。边上只留至少一端是当前模块的 ``biz``，邻居和邻居之间的边不画。
+人话动词留空占位。
 
 不生成 dynamic view。空场景和父子 actor 混用会让 LikeC4 1.61.1 打出
 「Sequence view does not support nested actors」，同时退出码仍可能是 0。
@@ -68,6 +69,7 @@ class ProjectedView:
     layout: str
     emit_c4: bool
     budget: BudgetResult
+    suppressed_edges: tuple[tuple[str, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -98,6 +100,41 @@ def project_layered(draft: Draft, app_name: str) -> Projection:
     return Projection(app_name, tuple(nodes), tuple(views), tuple(draft.notes))
 
 
+def _specification_lines() -> list[str]:
+    """写出元素规格。``size`` / ``textSize`` 决定节点在整图缩放前的字号。
+
+    大屏上的小窗口会把整张总览缩进视口，图内文字跟着一起变小。
+    application 用 xl/lg，module 用 lg/lg，让总览和模块图在常规窗口里仍能读清。
+    subpackage 用 md/md，子包图保持紧凑。
+    """
+    return [
+        "specification {",
+        "  element application {",
+        "    style {",
+        "      size xl",
+        "      textSize lg",
+        "    }",
+        "  }",
+        "  element module {",
+        "    style {",
+        "      size lg",
+        "      textSize lg",
+        "    }",
+        "  }",
+        "  element subpackage {",
+        "    style {",
+        "      size md",
+        "      textSize md",
+        "    }",
+        "  }",
+        "  relationship biz",
+        "  relationship detail",
+        "  relationship code",
+        "  relationship reverse",
+        "}",
+    ]
+
+
 def render_layered_c4(draft: Draft, app_name: str, out: Path | None = None) -> str:
     """渲染可被 drift_checker 对账的三层候选 ``.c4``。每条跨模块边恰好对应一条 observed import。"""
     projection = project_layered(draft, app_name)
@@ -105,15 +142,7 @@ def render_layered_c4(draft: Draft, app_name: str, out: Path | None = None) -> s
     sub_by_module = {module.name: _subpackages(draft.repo, module) for module in draft.modules}
     lines = [HEADER.rstrip("\n"), _LAYERED_NOTE.rstrip("\n"), ""]
     lines += [
-        "specification {",
-        "  element application",
-        "  element module",
-        "  element subpackage",
-        "  relationship biz",
-        "  relationship detail",
-        "  relationship code",
-        "  relationship reverse",
-        "}",
+        *_specification_lines(),
         "",
         "model {",
         f"  application {app_name} {_c4_string('Application')} {{",
@@ -220,7 +249,10 @@ def _module_view(
         node_ids.extend(child_ids)
     node_ids.extend(module_node_id(name) for name in selected if name != module.name and not name.startswith("sub:"))
     canvas_modules = {name for name in selected if not name.startswith("sub:")}
-    edges = _edges_among(canvas_modules, pairs)
+    focus = module_node_id(module.name)
+    among = _edges_among(canvas_modules, pairs)
+    edges = [edge for edge in among if focus in (edge.source, edge.target)]
+    suppressed = tuple((edge.source, edge.target) for edge in among if focus not in (edge.source, edge.target))
     omitted: list[str] = []
     if not shown_children:
         omitted.extend(child_ids)
@@ -252,6 +284,7 @@ def _module_view(
         layout="LeftRight",
         emit_c4=True,
         budget=budget,
+        suppressed_edges=suppressed,
     )
 
 
@@ -355,6 +388,8 @@ def _render_view(view: ProjectedView, app_name: str) -> list[str]:
             "    exclude * -> * where kind is code",
             "    exclude * -> * where kind is reverse",
         ]
+    for source, target in view.suppressed_edges:
+        lines.append(f"    exclude {_manifest_endpoint(app_name, source)} -> {_manifest_endpoint(app_name, target)}")
     if view.layout:
         lines.append(f"    autoLayout {view.layout}")
     lines += ["  }", ""]
@@ -421,6 +456,12 @@ def _subpackages(repo: Path, module: ModuleCandidate) -> list[tuple[str, list[st
 def _module_pairs(draft: Draft) -> list[tuple[str, str]]:
     """候选边的模块对，按端点排序去重。"""
     return sorted({(edge.source, edge.target) for edge in draft.edges})
+
+
+def _manifest_endpoint(app_name: str, node_id: str) -> str:
+    """把 ``module:orders`` 写成 LikeC4 全限定名 ``application.orders``。"""
+    body = node_id.split(":", 1)[1] if ":" in node_id else node_id
+    return f"{app_name}.{body}"
 
 
 def _edges_among(names: set[str], pairs: list[tuple[str, str]]) -> list[ProjectedEdge]:

@@ -44,9 +44,11 @@ uv run archatlas init --repo examples/mini-shop --out examples/mini-shop/arch/mo
 uv run archatlas init --repo examples/mini-shop --out examples/mini-shop/arch/model.c4 --layered --force
 
 # 3. 生成离线单文件 2D 活地图（双击即可打开）
-#    --renderer 默认 legacy（v0.1，零 Node）；likec4 调用官方 1.61.1；auto 缺少 CLI 时回退 legacy
+#    --renderer 默认 legacy（零 Node 轻量离线 HTML）
+#    likec4 = 官方原生单文件 HTML；guide = ReactLikeC4 左图右旁白薄壳；auto 缺少 CLI 时回退 legacy
 uv run archatlas map --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/map.html
 uv run archatlas map --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/map.html --renderer likec4
+uv run archatlas map --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/guide.html --renderer guide
 
 # 4. 重构后的身份迁移提案（带证据、需人工确认）
 uv run archatlas migrate --repo . --base <base-ref> --head <head-ref>
@@ -90,7 +92,7 @@ uv run archatlas benchmark
 | [scripts/](scripts/) | 本地工具：变更日志生成与检查、报告分层结构检查、公开仓脱敏守卫 |
 | [src/archatlas/init_gen/](src/archatlas/init_gen/) | 冷启动：从源码 import 事实生成 `candidate` LikeC4 草稿（需人工确认）；`--layered` 同时写出三层视图和 `guide-manifest.json` |
 | [src/archatlas/guide/](src/archatlas/guide/) | 导览契约 `archatlas.guide/0.2`：视图密度、强连通环、高扇入和漂移摘要 |
-| [src/archatlas/likec4_gate/](src/archatlas/likec4_gate/) | LikeC4 1.61.1 硬门禁：stderr 假绿，以及单文件 HTML 的 `url(http` 外链 |
+| [src/archatlas/likec4_gate/](src/archatlas/likec4_gate/) | LikeC4 1.61.1 硬门禁：stderr 假绿，以及单文件 HTML 的 `url(http` 外链和动态 `import(http`；已知 mermaid CDN 先改写成离线 stub |
 | [spikes/init_gen/](spikes/init_gen/) | `archatlas init` 的向后兼容入口；实现不在此复制 |
 
 

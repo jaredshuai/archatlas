@@ -2,7 +2,7 @@
 
 `archatlas init --layered` 写出两份一起看的候选文件：
 
-- `.c4`：LikeC4 模型。跨模块边仍是源码里的 import，所以 `archatlas check` 应当零漂移。
+- `.c4`：LikeC4 模型。跨模块边仍是源码里的 import，所以 `archatlas check` 应当零漂移。`specification` 里 application 用 `size xl` / `textSize lg`，module 用 `size lg` / `textSize lg`，subpackage 用 `size md` / `textSize md`。大屏小窗口会把整张总览缩进视口，图内字号靠这几项拉开。
 - `guide-manifest.json`：给下一刀导览壳读的只读数据。schemaVersion 是 `archatlas.guide/0.2`。
 
 人话句子一律是 `inferred`。这个生成器没有写入 `confirmed` 的路径。目录和 import 路径另外标 `sourceEvidence: observed`，避免「文件在这里」被说成「职责已经确认」。
@@ -19,7 +19,9 @@
 
 `nodeBudget.countSource` 是 `projected`：这是生成器自己数的，不是 `likec4 export json` 的布局结果。`predicateLint` 另查两件 LikeC4 会静默做错的事：L0/L1 里 `include **` 和 `include -> *` 同时出现，以及父元素和部分子元素一起 include 却没有 `include parent.*`。
 
-每张视图有 `narration`（一句人话）和 `recommendedNext`（下一步去哪张视图）。
+每张视图有 `narration`（一句人话）、`nodeIds`（这一屏上的节点，薄壳不用再解析 `.c4`）和 `recommendedNext`（下一步去哪张视图）。
+
+L1 模块视图只保留至少一端是当前模块的边。邻居和邻居之间的边会从 manifest 里拿掉，并在 `.c4` 里写成 `exclude`，避免图上还画着无关连线。
 
 ## 节点
 

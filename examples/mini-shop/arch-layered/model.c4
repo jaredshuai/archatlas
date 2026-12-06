@@ -1,0 +1,263 @@
+// ArchAtlas 候选模型草稿（由 `archatlas init` 从源码 import 事实生成）
+//
+// STATUS: CANDIDATE (generated from observed imports; requires human confirmation)
+//
+// 本文件的每一条关系都来自源码里真实存在的跨模块 import（evidence_layer: observed），
+// 但「这些目录就是业务模块边界」只是 candidate 推断，不是 confirmed 架构。
+// 请人工审查：模块划分是否合理、是否存在被 import 隐藏的真实边界、是否要拆分或合并。
+// 待确认事项见文件末尾的 TODO 清单，或伴随的 candidate.json。
+//
+// LAYERED CANDIDATE (archatlas.guide/0.2)
+// L0 overview：应用容器 + 全部一级模块。容器父节点计入节点数；超预算会写进 guide-manifest，不删节点装合格。
+// L1 module：每个模块一张，节点不超过 8，排除 detail / code / reverse。
+// L2 subpackage 与 audit：子包和工程体检，不占用 L0/L1 的 8 节点上限。
+// 人话都是 inferred 占位。本生成器不会把任何句子写成 confirmed。
+// 不生成 dynamic view：LikeC4 1.61.1 对嵌套 actor 会报错但退出码仍可能是 0。
+
+specification {
+  element application
+  element module
+  element subpackage
+  relationship biz
+  relationship detail
+  relationship code
+  relationship reverse
+}
+
+model {
+  application minishop '下单示例系统' {
+    description '五个一级目录收在同一个应用容器里；模块按目录划分，连线来自观测到的跨模块 import。'
+
+    module inventory '库存与预占' {
+      link ../inventory
+      link ../inventory/__init__.py
+      link ../inventory/reservation.py
+      link ../inventory/stock.py
+    }
+
+    module notifications '通知分发' {
+      link ../notifications
+      link ../notifications/__init__.py
+      link ../notifications/channels.py
+      link ../notifications/dispatcher.py
+    }
+
+    module orders '订单编排' {
+      link ../orders
+      link ../orders/__init__.py
+      link ../orders/api.py
+      link ../orders/repository.py
+      link ../orders/service.py
+    }
+
+    module payments '支付与对账' {
+      link ../payments
+      link ../payments/__init__.py
+      link ../payments/gateway.py
+      link ../payments/reconciliation.py
+    }
+
+    module shared '公共基础' {
+      link ../shared
+      link ../shared/__init__.py
+      link ../shared/events.py
+      link ../shared/ids.py
+      link ../shared/logging.py
+    }
+
+    // 每条边都是 observed import。动词是候选解释，不代表运行时已确认的业务动作。
+    inventory -[biz]-> notifications '可能在低库存时告警' {
+      description '候选解释：reservation.py 引用通知分发器；库存偏低时可能推送低库存告警。仅一条静态 import，运行时是否触发未确认。'
+      link ../inventory/reservation.py
+    }
+    inventory -[biz]-> shared '复用事件与 ID 工具' {
+      description '候选解释：库存模块引用 shared 的领域事件和 ID 生成工具（2 处 import）；具体用途待人工确认。'
+      link ../inventory/reservation.py
+    }
+    notifications -[biz]-> shared '复用事件类型与日志工具' {
+      description '候选解释：通知模块引用 shared 的事件定义和日志工具（2 处 import）；示例渠道只写日志。'
+      link ../notifications/channels.py
+    }
+    orders -[biz]-> inventory '可能预占或释放库存' {
+      description '候选解释：订单服务引用库存预占服务；下单时可能预占库存、取消时可能释放。静态 import 不证明运行时调用顺序。'
+      link ../orders/service.py
+    }
+    orders -[biz]-> notifications '可能在下单或取消后通知' {
+      description '候选解释：订单服务在方法内延迟引用通知分发器；下单或取消后可能通知顾客。该引用为延迟导入，是否为硬依赖待确认。'
+      link ../orders/service.py
+    }
+    orders -[biz]-> payments '可能扣款或退款' {
+      description '候选解释：订单服务引用支付网关；下单时可能扣款、取消时可能退款。仅静态 import，金额与渠道行为未确认。'
+      link ../orders/service.py
+    }
+    orders -[biz]-> shared '复用订单模型、金额与事件' {
+      description '候选解释：订单模块多处引用 shared 的金额对象、订单模型、事件和 ID 工具（5 处 import）；共享数据结构的边界待确认。'
+      link ../orders/api.py
+    }
+    payments -[biz]-> shared '复用金额对象' {
+      description '候选解释：支付网关和对账都引用 shared 的金额值对象（2 处 import）。'
+      link ../payments/gateway.py
+    }
+  }
+}
+
+views {
+  view overview {
+    // archatlas:layer=overview
+    title '这套下单示例由哪几块组成，怎么连？'
+    description '这一屏看整体：五个职能块和它们之间观测到的跨模块引用。'
+    include minishop
+    include minishop.*
+    exclude * -> * where kind is detail
+    exclude * -> * where kind is code
+    exclude * -> * where kind is reverse
+    autoLayout TopBottom
+  }
+
+  view module_inventory of minishop.inventory {
+    // archatlas:layer=module
+    title '库存与预占：和哪些模块直接引用？'
+    description '这一屏只看库存与预占的直接引用：订单编排、通知分发和公共基础；邻居之间的连线不画。'
+    include *
+    include minishop.notifications
+    include minishop.orders
+    include minishop.shared
+    exclude * -> * where kind is detail
+    exclude * -> * where kind is code
+    exclude * -> * where kind is reverse
+    exclude minishop.notifications -> minishop.shared
+    exclude minishop.orders -> minishop.notifications
+    exclude minishop.orders -> minishop.shared
+    autoLayout LeftRight
+  }
+
+  view subpackage_inventory of minishop.inventory {
+    // archatlas:layer=subpackage
+    title '库存与预占：目录内部还有下一级吗？'
+    description '该目录下没有观测到子目录，此屏只留模块本身；文件清单见节点源码路径。'
+    include *
+    include minishop.inventory.*
+    autoLayout LeftRight
+  }
+
+  view module_notifications of minishop.notifications {
+    // archatlas:layer=module
+    title '通知分发：和哪些模块直接引用？'
+    description '这一屏只看通知分发的直接引用：库存、订单编排和公共基础；邻居之间的连线不画。'
+    include *
+    include minishop.inventory
+    include minishop.orders
+    include minishop.shared
+    exclude * -> * where kind is detail
+    exclude * -> * where kind is code
+    exclude * -> * where kind is reverse
+    exclude minishop.inventory -> minishop.shared
+    exclude minishop.orders -> minishop.inventory
+    exclude minishop.orders -> minishop.shared
+    autoLayout LeftRight
+  }
+
+  view subpackage_notifications of minishop.notifications {
+    // archatlas:layer=subpackage
+    title '通知分发：目录内部还有下一级吗？'
+    description '该目录下没有观测到子目录，此屏只留模块本身；文件清单见节点源码路径。'
+    include *
+    include minishop.notifications.*
+    autoLayout LeftRight
+  }
+
+  view module_orders of minishop.orders {
+    // archatlas:layer=module
+    title '订单编排：和哪些模块直接引用？'
+    description '这一屏只看订单编排的直接引用：库存、支付、通知和公共基础；邻居之间的连线不画。'
+    include *
+    include minishop.inventory
+    include minishop.notifications
+    include minishop.payments
+    include minishop.shared
+    exclude * -> * where kind is detail
+    exclude * -> * where kind is code
+    exclude * -> * where kind is reverse
+    exclude minishop.inventory -> minishop.notifications
+    exclude minishop.inventory -> minishop.shared
+    exclude minishop.notifications -> minishop.shared
+    exclude minishop.payments -> minishop.shared
+    autoLayout LeftRight
+  }
+
+  view subpackage_orders of minishop.orders {
+    // archatlas:layer=subpackage
+    title '订单编排：目录内部还有下一级吗？'
+    description '该目录下没有观测到子目录，此屏只留模块本身；文件清单见节点源码路径。'
+    include *
+    include minishop.orders.*
+    autoLayout LeftRight
+  }
+
+  view module_payments of minishop.payments {
+    // archatlas:layer=module
+    title '支付与对账：和哪些模块直接引用？'
+    description '这一屏只看支付与对账的直接引用：订单编排和公共基础。'
+    include *
+    include minishop.orders
+    include minishop.shared
+    exclude * -> * where kind is detail
+    exclude * -> * where kind is code
+    exclude * -> * where kind is reverse
+    exclude minishop.orders -> minishop.shared
+    autoLayout LeftRight
+  }
+
+  view subpackage_payments of minishop.payments {
+    // archatlas:layer=subpackage
+    title '支付与对账：目录内部还有下一级吗？'
+    description '该目录下没有观测到子目录，此屏只留模块本身；文件清单见节点源码路径。'
+    include *
+    include minishop.payments.*
+    autoLayout LeftRight
+  }
+
+  view module_shared of minishop.shared {
+    // archatlas:layer=module
+    title '公共基础：被哪些模块引用？'
+    description '这一屏看公共基础被谁引用：库存、通知、订单、支付四个业务模块都指向它。'
+    include *
+    include minishop.inventory
+    include minishop.notifications
+    include minishop.orders
+    include minishop.payments
+    exclude * -> * where kind is detail
+    exclude * -> * where kind is code
+    exclude * -> * where kind is reverse
+    exclude minishop.inventory -> minishop.notifications
+    exclude minishop.orders -> minishop.inventory
+    exclude minishop.orders -> minishop.notifications
+    exclude minishop.orders -> minishop.payments
+    autoLayout LeftRight
+  }
+
+  view subpackage_shared of minishop.shared {
+    // archatlas:layer=subpackage
+    title '公共基础：目录内部还有下一级吗？'
+    description '该目录下没有观测到子目录，此屏只留模块本身；文件清单见节点源码路径。'
+    include *
+    include minishop.shared.*
+    autoLayout LeftRight
+  }
+
+  view audit_engineering {
+    // archatlas:layer=audit
+    title '工程体检：循环、高扇入和漂移在哪里？'
+    description '工程体检不是默认导览。循环、高扇入和漂移见 guide-manifest.json 的 diagnostics，不往总图上加边。'
+    include *
+    include minishop.*
+    autoLayout TopBottom
+  }
+
+}
+
+// story 不写进本文件：请人工添加 4 到 7 步的 dynamic view，参与者只用模块级元素。
+// ---- TODO: 人工确认事项（needs_confirmation）----
+// 公共基础待确认：shared 被其余 4 个业务模块全部引用，候选归类为公共基础模块；请确认它是否只放通用工具、不含业务规则。
+// 边界待确认：当前模块按一级目录划分，目录名只说明文件位置；若真实业务边界跨目录或落在目录内部，请调整元素归属后再确认。
+// 入口待确认：仓库内未观测到 Web 框架、启动入口或 API 配置；这套系统对外暴露成什么形态还不清楚，待人工确认。

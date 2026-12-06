@@ -6,6 +6,7 @@
 from __future__ import annotations
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -225,6 +226,33 @@ def test_out_outside_repo_uses_safe_link_and_stays_zero_drift(tmp_path):
     assert report["summary"]["undeclared_dependency"] == 0
     assert report["summary"]["missing_in_code"] == 0
     assert report["modules"] == ["inventory", "notifications", "orders", "payments", "shared"]
+
+
+def test_cross_drive_link_uses_file_uri_and_still_binds(tmp_path, monkeypatch):
+    """跨盘算不出相对路径时不能写出裸盘符，否则 LikeC4 会报 URI_WITH_SCHEMA。"""
+    repo = tmp_path / "repo"
+    (repo / "orders").mkdir(parents=True)
+    (repo / "orders" / "api.py").write_text("VALUE = 1\n", encoding="utf-8")
+    (repo / "payments").mkdir()
+    (repo / "payments" / "api.py").write_text("from orders.api import VALUE\n", encoding="utf-8")
+    from archatlas.drift_checker.model import load_declared
+    from archatlas.init_gen.generator import render_c4, scan
+
+    draft = scan(repo)
+
+    def boom(*_args, **_kwargs):
+        raise ValueError("different drives")
+
+    monkeypatch.setattr("archatlas.init_gen.generator.os.path.relpath", boom)
+    out = tmp_path / "out" / "model.c4"
+    text = render_c4(draft, "application", out)
+
+    assert "link file:///" in text
+    assert re.search(r"(?m)^\s*link\s+[A-Za-z]:", text) is None
+    out.parent.mkdir(parents=True)
+    out.write_text(text, encoding="utf-8")
+    declared = load_declared(out, repo)
+    assert set(declared.modules) == {"orders", "payments"}
 
 
 def test_app_name_with_hyphen_is_normalized_to_a_valid_identifier(tmp_path):

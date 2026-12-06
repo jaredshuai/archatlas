@@ -18,6 +18,7 @@ from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote, urlparse
 
 # 元素体或关系体内允许出现的属性关键字；其余「词 + 词」一律按嵌套元素解析
 PROPERTY_KEYWORDS = frozenset({"description", "technology", "link", "tags", "note", "notes", "sponsor", "owner"})
@@ -31,6 +32,32 @@ _DRIVE_RE = re.compile(r"^[A-Za-z]:[/\\]")
 def is_url(value: str) -> bool:
     """判断 link 是否为真正的 URL（协议头），Windows 盘符路径不算。"""
     return bool(_URL_RE.match(value)) and not _DRIVE_RE.match(value)
+
+
+def is_remote_url(value: str) -> bool:
+    """http(s)、mailto 等远程 link。``file:`` URI 和盘符路径都算本地路径。"""
+    return is_url(value) and not value.lower().startswith("file:")
+
+
+def resolve_link_path(link: str, model_dir: Path) -> Path | None:
+    """把 link 还原成本地绝对路径。远程 URL 返回 None。
+
+    ``file:///D:/repo/orders`` 这种带 schema 的写法是为了让 LikeC4 接受跨盘路径；
+    对账时仍要指回 ``--repo`` 里的目录。
+    """
+    if link.lower().startswith("file:"):
+        return _path_from_file_uri(link)
+    if is_url(link):
+        return None
+    return (model_dir / link).resolve()
+
+
+def _path_from_file_uri(link: str) -> Path:
+    """把 ``file:`` URI 转成路径。Windows 盘符在 URI 里多一个前导斜杠。"""
+    path = unquote(urlparse(link).path)
+    if len(path) >= 3 and path[0] == "/" and path[2] == ":":
+        path = path[1:]
+    return Path(path)
 
 # 分词：注释 / 字符串 / 关系箭头 / 花括号 / 其余连续字符（含 ../a.py、#tag 这类写法）
 # 分号与逗号只是分隔符，不产出词。'-' 只有在后面不是 '->' 或 '[' 时才属于词，保证 a->b 也能切开。
@@ -320,9 +347,9 @@ def _bind_modules(elements: Iterable[Element], model_dir: Path, repo: Path) -> N
     """
     for element in elements:
         for link in element.links:
-            if is_url(link):
+            target = resolve_link_path(link, model_dir)
+            if target is None:
                 continue
-            target = (model_dir / link).resolve()
             try:
                 relative = target.relative_to(repo)
             except ValueError:
@@ -331,7 +358,7 @@ def _bind_modules(elements: Iterable[Element], model_dir: Path, repo: Path) -> N
                 if target.is_dir():
                     raise ModelError(f"第 {element.line} 行：模块的 link 必须指向 --repo 的一级目录，而不是 {relative.as_posix()}")
                 continue  # 指向子目录里的文件：只是普通链接
-            if target.is_dir() or (not target.exists() and not Path(link).suffix):
+            if target.is_dir() or (not target.exists() and not target.suffix):
                 element.module = relative.name  # 现存目录，或没有扩展名的不存在路径（已被删除的目录）
             # 其余情况（指向文件或不存在的带扩展名路径）只是普通链接，不是模块绑定
 

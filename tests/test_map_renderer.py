@@ -39,6 +39,50 @@ def test_auto_falls_back_when_likec4_is_missing(tmp_path: Path, monkeypatch, cap
     assert (tmp_path / "map.html").is_file()
 
 
+def test_auto_does_not_build_the_guide_shell(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.setattr("archatlas.map_viewer.cli.resolve_likec4_invocation", lambda: None)
+
+    def explode(*_args, **_kwargs):
+        raise AssertionError("auto 不应构建 guide 薄壳")
+
+    monkeypatch.setattr("archatlas.map_viewer.cli.compile_guide_html", explode)
+    code = main(
+        ["--repo", str(FIXTURE), "--model", str(MODEL), "--out", str(tmp_path / "map.html"), "--renderer", "auto"]
+    )
+
+    assert code == 0
+    assert "已回退到 legacy" in capsys.readouterr().err
+
+
+def test_explicit_guide_without_toolchain_exits_one(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.setattr("archatlas.map_viewer.cli.resolve_likec4_invocation", lambda: None)
+    code = main(
+        ["--repo", str(FIXTURE), "--model", str(MODEL), "--out", str(tmp_path / "map.html"), "--renderer", "guide"]
+    )
+
+    assert code == 1
+    assert not (tmp_path / "map.html").exists()
+    assert "guide" in capsys.readouterr().err
+
+
+def test_guide_renderer_reports_its_name(tmp_path: Path, monkeypatch, capsys):
+    monkeypatch.setattr("archatlas.map_viewer.cli.resolve_likec4_invocation", lambda: ["likec4"])
+    monkeypatch.setattr("archatlas.map_viewer.cli.resolve_package_manager", lambda: ["pnpm"])
+
+    def fake(_model: Path, out: Path):
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text("<!DOCTYPE html><html><body>guide</body></html>", encoding="utf-8")
+        return {"ok": True}
+
+    monkeypatch.setattr("archatlas.map_viewer.cli.compile_guide_html", fake)
+    out = tmp_path / "guide.html"
+    code = main(["--repo", str(FIXTURE), "--model", str(MODEL), "--out", str(out), "--renderer", "guide"])
+
+    assert code == 0
+    assert "renderer=guide" in capsys.readouterr().out
+    assert "guide" in out.read_text(encoding="utf-8")
+
+
 def test_explicit_likec4_without_cli_exits_one(tmp_path: Path, monkeypatch, capsys):
     monkeypatch.setattr("archatlas.map_viewer.cli.resolve_likec4_invocation", lambda: None)
     code = main(
@@ -90,3 +134,5 @@ def test_unified_cli_help_mentions_new_flags():
     assert map_help.returncode == 0
     assert "--renderer" in map_help.stdout
     assert "legacy" in map_help.stdout
+    assert "guide" in map_help.stdout
+    assert "ReactLikeC4" in map_help.stdout

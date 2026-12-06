@@ -13,9 +13,15 @@ from pathlib import Path
 from typing import Any, Callable, Protocol
 
 from archatlas.likec4_gate.false_green import scan_likec4_streams
-from archatlas.likec4_gate.offline import audit_offline_html, neutralize_external_css_urls
+from archatlas.likec4_gate.offline import (
+    audit_offline_html,
+    neutralize_external_css_urls,
+    neutralize_external_dynamic_imports,
+)
 
 LIKEC4_VERSION = "1.61.1"
+# 冷启动 npx 下载加上中等模型的 validate/build。单次调用超过这个时间就当成门禁失败。
+LIKEC4_COMMAND_TIMEOUT_SECONDS = 300
 
 
 class CommandResult(Protocol):
@@ -48,8 +54,17 @@ def resolve_likec4_invocation() -> list[str] | None:
     return None
 
 
-def run_subprocess(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-    """运行命令并捕获文本。Windows 上的 ``npx.cmd`` 经 ``cmd /c`` 转发，避免找不到批处理。"""
+def run_subprocess(
+    argv: list[str],
+    cwd: Path,
+    *,
+    env: dict[str, str] | None = None,
+    timeout: float | None = LIKEC4_COMMAND_TIMEOUT_SECONDS,
+) -> subprocess.CompletedProcess[str]:
+    """运行命令并捕获文本。Windows 上的 ``npx.cmd`` 经 ``cmd /c`` 转发，避免找不到批处理。
+
+    超时会变成结构化 ``Likec4GateError``，而不是把 ``TimeoutExpired`` 直接抛给 CLI。
+    """
     command: list[str] | str
     use_shell = False
     if os.name == "nt" and Path(argv[0]).suffix.lower() in {".cmd", ".bat"}:
@@ -57,16 +72,25 @@ def run_subprocess(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[st
         use_shell = True
     else:
         command = argv
-    return subprocess.run(
-        command,
-        cwd=cwd,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-        shell=use_shell,
-    )
+    try:
+        return subprocess.run(
+            command,
+            cwd=cwd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            check=False,
+            shell=use_shell,
+            env=env,
+            timeout=timeout,
+        )
+    except subprocess.TimeoutExpired as exc:
+        limit = int(timeout or 0)
+        raise Likec4GateError(
+            f"命令超时（{limit} 秒）",
+            {"ok": False, "stage": "timeout", "hits": [], "timeoutSeconds": limit},
+        ) from exc
 
 
 def compile_single_file(
@@ -108,7 +132,9 @@ def compile_single_file(
             report["stage"] = "build"
             raise Likec4GateError("likec4 build 未通过硬门禁（退出码或 stderr 诊断）", report)
         html_path = _find_html(build_dir)
-        cleaned = neutralize_external_css_urls(html_path.read_text(encoding="utf-8"))
+        cleaned = neutralize_external_dynamic_imports(
+            neutralize_external_css_urls(html_path.read_text(encoding="utf-8"))
+        )
         offline_hits = audit_offline_html(cleaned)
         if offline_hits:
             raise Likec4GateError(
