@@ -11,7 +11,7 @@ from archatlas.drift_checker.model import load_declared
 from archatlas.drift_checker.observed import extract_observed
 from archatlas.drift_checker.report import reconcile
 from archatlas.guide.layered import render_layered_c4
-from archatlas.guide.manifest import build_guide_manifest
+from archatlas.guide.manifest import AUTHORED_SECTIONS, build_guide_manifest
 from archatlas.init_gen.generator import render_c4, scan
 
 EXIT_OK = 0
@@ -128,7 +128,9 @@ def _write_guide(
         declared = load_declared(model, repo)
         observed = extract_observed(repo)
         report = reconcile(repo.as_posix(), model.as_posix(), declared, observed)
-        manifest = build_guide_manifest(draft, app_name, report, text)
+        manifest = build_guide_manifest(
+            draft, app_name, report, text, authored=read_authored_sections(guide_path)
+        )
     except (OSError, ValueError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
@@ -153,6 +155,23 @@ def _write_guide(
             joined = "; ".join(budget["violations"])
             print(f"needs_confirmation: 视图 {view['id']} 未通过密度门禁：{joined}", file=sys.stderr)
     return EXIT_OK
+
+
+def read_authored_sections(guide_path: Path | None) -> dict[str, object]:
+    """读出旧契约里人工撰写的 ``flows`` 与 ``stateMachines``。
+
+    重新生成契约时这两段必须保留：机器能重建视图与诊断，重建不了业务流转。
+    旧文件读不出来或结构不对时返回空字典，让新契约照常写出（作者可以再补）。
+    """
+    if guide_path is None or not guide_path.is_file():
+        return {}
+    try:
+        loaded = json.loads(guide_path.read_text(encoding="utf-8"))
+    except (OSError, UnicodeDecodeError, json.JSONDecodeError):
+        return {}
+    if not isinstance(loaded, dict):
+        return {}
+    return {key: loaded[key] for key in AUTHORED_SECTIONS if key in loaded}
 
 
 def self_check(repo: Path, model: Path) -> str:

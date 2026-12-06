@@ -17,8 +17,9 @@ from pathlib import Path
 from typing import Any
 
 from archatlas.drift_checker.model import Element, ModelError, _Parser, _resolve, tokenize
+from archatlas.guide.behavior import BehaviorError, analyze_behavior, enrich_manifest
 from archatlas.guide.budget import extract_view_bodies
-from archatlas.guide.manifest import SCHEMA_VERSION
+from archatlas.guide.manifest import AUTHORED_SECTIONS, SCHEMA_VERSION
 from archatlas.likec4_gate.false_green import scan_likec4_streams
 from archatlas.likec4_gate.offline import (
     audit_offline_html,
@@ -176,14 +177,37 @@ def _compile_into(
 
 
 def load_guide_manifest(model: Path) -> dict[str, Any]:
-    """读取模型旁边的 ``guide-manifest.json``。没有文件时从视图标题合成一份只读旁白。"""
+    """读取模型旁边的 ``guide-manifest.json``。没有文件时从视图标题合成一份只读旁白。
+
+    契约里若带 ``flows`` / ``stateMachines``，先与模型做一次只读核对，把 ``observedMatch``、
+    端点标签和状态机挂载位置写进副本，再交给前端；契约不合法时直接失败，不渲染半份图。
+    """
     directory = model if model.is_dir() else model.parent
     candidate = directory / "guide-manifest.json"
     if candidate.is_file():
         loaded = json.loads(candidate.read_text(encoding="utf-8"))
         if isinstance(loaded, dict):
-            return loaded
+            return enrich_loaded_manifest(loaded, model)
     return synthesize_guide_manifest(model)
+
+
+def enrich_loaded_manifest(document: dict[str, Any], model: Path) -> dict[str, Any]:
+    """把行为视图的核对结论写进契约副本，作者写的内容保持不动。"""
+    if not any(document.get(key) for key in AUTHORED_SECTIONS):
+        return document
+    if not model.is_file():
+        raise Likec4GateError(
+            "契约里有 flows / stateMachines，但 --model 不是可核对的 .c4 文件",
+            {"ok": False, "stage": "behavior", "hits": []},
+        )
+    try:
+        report = analyze_behavior(document, model)
+    except BehaviorError as exc:
+        raise Likec4GateError(
+            f"行为视图契约不合法：{exc}",
+            {"ok": False, "stage": "behavior", "hits": []},
+        ) from exc
+    return enrich_manifest(document, report)
 
 
 def synthesize_guide_manifest(model: Path) -> dict[str, Any]:

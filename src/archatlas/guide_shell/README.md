@@ -59,3 +59,20 @@ Vite 会靠 HMR 接住改动。脚本显式绑 `127.0.0.1`，因为 Vite 默认�
 
 重新生成时如果 dev server 正在运行，可能看到一次 `[vite] Failed to reload`——
 `likec4 gen react` 是先截断再写文件，Vite 可能读到半截内容。刷新页面即可，不是产物问题。
+
+## 业务流转与局部状态机（0.3）
+
+契约里有 `flows` 时，左栏出现「业务流转」分组。打开一条流转后，同一份步骤数据有两种读法：
+
+- **拓扑步进**：`ReactLikeC4` 拓扑图 + 底部 `FlowStepStrip`（上一步 / 下一步、步骤号、起止与证据标签）；
+- **时序泳道**：`SequenceDiagram.tsx` 用纯本地 React + SVG 画泳道色带、生命线、编号箭头，
+  同步实线、异步 / 返回 / 事件虚线；点箭头同步右侧分步旁白。
+
+右侧 `FlowPanel` 是流转读法下的分步旁白，和时序图共用 `flowStep`。键盘左右键在两种读法里都走步骤。
+普通导航（面包屑、视图索引、历史按钮、外部 hash）会退出流转；程序自己同步 hash 时不会。
+
+契约里有 `stateMachines` 且当前视图挂载了它时，旁白栏顶部出现「实体状态机」Tab。
+`StateMachineWidget.tsx` 用纯本地 React + SVG 做分层布局：初态圆环、终态双框、异常态告警色，
+迁移弧上写事件与守卫；点状态或弧线在下方看人话解释。顶层总览不挂状态机。
+
+这些图全部是本地 React + SVG，不引 CDN、mermaid 或任何外部字体；`pnpm run typecheck` 必须保持 0 error。

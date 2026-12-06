@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "archatlas.guide/0.2",
+  "schemaVersion": "archatlas.guide/0.3",
   "generator": "archatlas-init-layered",
   "evidencePolicy": "机器写的人话一律是 inferred。confirmed 只能由人写入，本文件不会出现该级别。",
   "countSource": "projected",
@@ -775,5 +775,160 @@
     "公共基础待确认：shared 被其余 4 个业务模块全部引用，候选归类为公共基础模块；请确认它是否只放通用工具、不含业务规则。",
     "边界待确认：当前模块按一级目录划分，目录名只说明文件位置；若真实业务边界跨目录或落在目录内部，请调整元素归属后再确认。",
     "入口待确认：仓库内未观测到 Web 框架、启动入口或 API 配置；这套系统对外暴露成什么形态还不清楚，待人工确认。"
+  ],
+  "flows": [
+    {
+      "id": "place-order",
+      "title": "用户下单与支付主链路",
+      "summary": "顾客提交订单后，订单模块预占库存、扣款并发出通知；低库存告警是条件分支。",
+      "evidence": "inferred",
+      "viewId": "overview",
+      "lanes": [
+        {
+          "id": "shopper",
+          "label": "顾客",
+          "kind": "actor",
+          "members": []
+        },
+        {
+          "id": "orders",
+          "label": "订单编排",
+          "kind": "module",
+          "members": [
+            "minishop.orders"
+          ]
+        },
+        {
+          "id": "inventory",
+          "label": "库存与预占",
+          "kind": "module",
+          "members": [
+            "minishop.inventory"
+          ]
+        },
+        {
+          "id": "payments",
+          "label": "支付与对账",
+          "kind": "module",
+          "members": [
+            "minishop.payments"
+          ]
+        },
+        {
+          "id": "notifications",
+          "label": "通知分发",
+          "kind": "module",
+          "members": [
+            "minishop.notifications"
+          ]
+        }
+      ],
+      "steps": [
+        {
+          "seq": 1,
+          "from": "shopper",
+          "to": "minishop.orders",
+          "action": "提交下单请求（OrderApi.place_order）",
+          "laneFrom": "shopper",
+          "laneTo": "orders",
+          "kind": "sync",
+          "note": "入口按单价 × 数量算出金额，再交给下单服务。顾客是模型之外的参与者。"
+        },
+        {
+          "seq": 2,
+          "from": "minishop.orders",
+          "to": "minishop.inventory",
+          "action": "预占库存（StockReservation.reserve）",
+          "kind": "sync",
+          "note": "库存不足时抛 OutOfStock；预占成功后可能触发低库存告警。"
+        },
+        {
+          "seq": 3,
+          "from": "minishop.inventory",
+          "to": "minishop.notifications",
+          "action": "低库存告警（LowStockDetected）",
+          "kind": "event",
+          "note": "仅当可用库存不高于阈值时发送，属条件分支，不是每次下单都走。"
+        },
+        {
+          "seq": 4,
+          "from": "minishop.orders",
+          "to": "minishop.payments",
+          "action": "扣款（PaymentGateway.charge）",
+          "kind": "sync",
+          "note": "示例网关只把扣款记录留在内存，并返回流水号。"
+        },
+        {
+          "seq": 5,
+          "from": "minishop.orders",
+          "to": "minishop.notifications",
+          "action": "发送 OrderPlaced 通知",
+          "kind": "event",
+          "note": "下单成功后通过延迟导入的通知分发器发送邮件。"
+        },
+        {
+          "seq": 6,
+          "from": "minishop.orders",
+          "to": "shopper",
+          "action": "返回订单号",
+          "laneFrom": "orders",
+          "laneTo": "shopper",
+          "kind": "return",
+          "note": "入口把新订单号回给顾客。"
+        }
+      ]
+    }
+  ],
+  "stateMachines": [
+    {
+      "id": "order-lifecycle",
+      "title": "订单状态机",
+      "entity": "Order",
+      "moduleId": "minishop.orders",
+      "summary": "订单从创建到取消的状态迁移；示例服务直接以 PAID 落库，PLACED 是枚举保留值。",
+      "evidence": "inferred",
+      "states": [
+        {
+          "id": "placed",
+          "label": "已下单",
+          "kind": "initial",
+          "note": "OrderStatus.PLACED：枚举里的初始值；示例 place_order 直接写入 PAID。"
+        },
+        {
+          "id": "paid",
+          "label": "已支付",
+          "kind": "normal",
+          "note": "OrderStatus.PAID：place_order 成功的落库状态。"
+        },
+        {
+          "id": "cancelled",
+          "label": "已取消",
+          "kind": "terminal",
+          "note": "OrderStatus.CANCELLED：cancel_order 的目标状态。"
+        }
+      ],
+      "transitions": [
+        {
+          "from": "placed",
+          "to": "paid",
+          "event": "payment_captured",
+          "note": "示例链路里由 place_order 一次性完成，未单独建模支付回调。"
+        },
+        {
+          "from": "paid",
+          "to": "cancelled",
+          "event": "cancel_order",
+          "guard": "status != CANCELLED",
+          "note": "已经取消的订单直接返回，避免重复退款。"
+        },
+        {
+          "from": "placed",
+          "to": "cancelled",
+          "event": "cancel_order",
+          "guard": "status != CANCELLED",
+          "note": "未支付前取消同样是合法迁移。"
+        }
+      ]
+    }
   ]
 }
