@@ -25,7 +25,7 @@ uv run pytest tests/test_init_generator.py -v
 | 参数 | 说明 |
 |---|---|
 | `--repo` | 源码根目录；一级业务目录 = 候选模块 |
-| `--out` | 输出的 `.c4`；默认拒绝覆盖已存在文件 |
+| `--out` | 输出的 `.c4`；默认拒绝覆盖已存在文件。与 `--repo` 不在同一盘符时，`link` 写成 `file:///` URI，避免 LikeC4 把裸盘符路径报成 `Expecting URI_WITH_SCHEMA` |
 | `--report` | 可选：伴随的 `candidate.json` 候选清单 |
 | `--force` | 显式允许覆盖 `--out` |
 | `--app-name` | LikeC4 中 `application` 元素名，默认 `application` |

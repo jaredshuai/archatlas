@@ -9,6 +9,7 @@ from pathlib import Path
 from archatlas.drift_checker.model import ModelError
 from archatlas.drift_checker.observed import SourceError
 from archatlas.map_viewer.generate import generate
+from archatlas.map_viewer.guide_render import compile_guide_html, resolve_package_manager
 from archatlas.map_viewer.likec4_render import Likec4GateError, compile_single_file, resolve_likec4_invocation
 
 EXIT_OK = 0
@@ -34,9 +35,14 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--out", required=True, type=Path, help="输出 HTML 路径（建议写到 dist/ 或临时目录）")
     parser.add_argument(
         "--renderer",
-        choices=("auto", "likec4", "legacy"),
+        choices=("auto", "likec4", "legacy", "guide"),
         default="legacy",
-        help="legacy 是 v0.1 离线 HTML；likec4 调用官方 1.61.1 编译单文件；auto 在缺少 CLI 时回退 legacy",
+        help=(
+            "legacy = 零 Node 轻量离线 HTML；"
+            "likec4 = 官方原生单文件 HTML；"
+            "guide = 官方 ReactLikeC4 + 左图右旁白薄导览壳单文件 HTML；"
+            "auto 在缺少 CLI 时回退 legacy"
+        ),
     )
     return parser
 
@@ -51,13 +57,23 @@ def main(argv: list[str] | None = None) -> int:
         return EXIT_ERROR
     if renderer == "legacy":
         return _render_legacy(args.repo, args.model, args.out)
+    if renderer == "guide":
+        return _render_guide(args.model, args.out)
     return _render_likec4(args.model, args.out)
 
 
 def _select_renderer(requested: str) -> str | None:
-    """把 auto 落实成 likec4 或 legacy。显式 likec4 但本机没有 CLI 时返回 None。"""
+    """把 auto 落实成 likec4 或 legacy。显式 likec4 / guide 但本机没有工具链时返回 None。
+
+    ``auto`` 不会选 guide：薄壳比官方单文件更重，缺少工具时仍回退到 v0.1 的 legacy。
+    """
     if requested == "legacy":
         return "legacy"
+    if requested == "guide":
+        if resolve_likec4_invocation() is None or resolve_package_manager() is None:
+            print("error: 未找到 pnpm/npm 或 likec4，无法使用 --renderer guide", file=sys.stderr)
+            return None
+        return "guide"
     if resolve_likec4_invocation() is None:
         if requested == "auto":
             print(
@@ -98,6 +114,21 @@ def _render_likec4(model: Path, out: Path) -> int:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
     print(f"written: {out.as_posix()}  renderer=likec4")
+    return EXIT_OK
+
+
+def _render_guide(model: Path, out: Path) -> int:
+    """编译 ReactLikeC4 薄导览壳。离线审计失败时不把 HTML 写成成功。"""
+    try:
+        compile_guide_html(model, out)
+    except Likec4GateError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        print(json.dumps(exc.report, ensure_ascii=False), file=sys.stderr)
+        return EXIT_ERROR
+    except (OSError, json.JSONDecodeError, UnicodeDecodeError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"written: {out.as_posix()}  renderer=guide")
     return EXIT_OK
 
 

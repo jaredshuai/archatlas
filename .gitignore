@@ -26,3 +26,5 @@ Thumbs.db
 
 # 生成的离线地图 HTML：本地临时产物，不入库
 /dist/
+src/archatlas/guide_shell/dist/
+src/archatlas/guide_shell/src/generated/

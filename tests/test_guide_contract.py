@@ -96,6 +96,9 @@ def test_layered_init_writes_manifest_and_keeps_zero_drift(tmp_path: Path):
     assert overview["nodeBudget"]["actualNodes"] == 6
     assert overview["nodeBudget"]["actualEdges"] == 8
     assert overview["nodeBudget"]["containerCounts"] is True
+    assert overview["nodeIds"]
+    assert any(node_id.startswith("app:") for node_id in overview["nodeIds"])
+    assert all("nodeIds" in view for view in manifest["views"])
     for view in manifest["views"]:
         if view["layer"] != "module":
             continue
@@ -178,6 +181,26 @@ def test_overview_over_budget_is_reported_not_hidden():
     module_views = [view for view in projection.views if view.layer == "module"]
     assert module_views
     assert all(view.budget.passed and view.budget.actual_nodes <= 8 for view in module_views)
+
+
+def test_module_view_drops_neighbor_to_neighbor_edges():
+    modules = [ModuleCandidate(name, 1, [f"{name}/a.py"], [f"{name}/a.py"]) for name in ("hub", "left", "right")]
+    edges = [
+        EdgeCandidate("hub", "left", [_evidence()]),
+        EdgeCandidate("hub", "right", [_evidence()]),
+        EdgeCandidate("left", "right", [_evidence()]),
+    ]
+    draft = _draft(modules, edges)
+    projection = project_layered(draft, "application")
+
+    hub = next(view for view in projection.views if view.id == "module_hub")
+    pairs = {(edge.source, edge.target) for edge in hub.edges}
+    assert ("module:hub", "module:left") in pairs
+    assert ("module:hub", "module:right") in pairs
+    assert ("module:left", "module:right") not in pairs
+    text = render_layered_c4(draft, "application", Path("model.c4"))
+    assert "exclude application.left -> application.right" in text
+    assert lint_tagged_views(text) == []
 
 
 def test_detail_edge_fails_human_layer_budget():

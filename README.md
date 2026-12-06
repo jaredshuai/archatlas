@@ -44,9 +44,11 @@ uv run archatlas init --repo examples/mini-shop --out examples/mini-shop/arch/mo
 uv run archatlas init --repo examples/mini-shop --out examples/mini-shop/arch/model.c4 --layered --force
 
 # 3. 生成离线单文件 2D 活地图（双击即可打开）
-#    --renderer 默认 legacy（v0.1，零 Node）；likec4 调用官方 1.61.1；auto 缺少 CLI 时回退 legacy
+#    --renderer 默认 legacy（零 Node 轻量离线 HTML）
+#    likec4 = 官方原生单文件 HTML；guide = ReactLikeC4 左图右旁白薄壳；auto 缺少 CLI 时回退 legacy
 uv run archatlas map --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/map.html
 uv run archatlas map --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/map.html --renderer likec4
+uv run archatlas map --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/guide.html --renderer guide
 
 # 4. 重构后的身份迁移提案（带证据、需人工确认）
 uv run archatlas migrate --repo . --base <base-ref> --head <head-ref>

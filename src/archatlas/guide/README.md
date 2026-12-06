@@ -19,7 +19,9 @@
 
 `nodeBudget.countSource` 是 `projected`：这是生成器自己数的，不是 `likec4 export json` 的布局结果。`predicateLint` 另查两件 LikeC4 会静默做错的事：L0/L1 里 `include **` 和 `include -> *` 同时出现，以及父元素和部分子元素一起 include 却没有 `include parent.*`。
 
-每张视图有 `narration`（一句人话）和 `recommendedNext`（下一步去哪张视图）。
+每张视图有 `narration`（一句人话）、`nodeIds`（这一屏上的节点，薄壳不用再解析 `.c4`）和 `recommendedNext`（下一步去哪张视图）。
+
+L1 模块视图只保留至少一端是当前模块的边。邻居和邻居之间的边会从 manifest 里拿掉，并在 `.c4` 里写成 `exclude`，避免图上还画着无关连线。
 
 ## 节点
 

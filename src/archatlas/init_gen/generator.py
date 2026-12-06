@@ -12,9 +12,11 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from archatlas.drift_checker.observed import (
     NON_BUSINESS_DIRS,
@@ -159,12 +161,15 @@ def scan(repo: Path) -> Draft:
 # ---- LikeC4 渲染 ----
 
 
+_DRIVE_PREFIX = re.compile(r"^[A-Za-z]:")
+
+
 def _link_prefix(repo: Path, out: Path | None) -> str:
     """``link`` 相对 .c4 所在目录；换算出从该目录回到 --repo 的前缀。
 
-    默认 ``<repo>/arch/model.c4`` → ``../``。``--out`` 在 repo 之外（甚至跨盘）时，先尝试
-    规范化的相对路径；Windows 跨盘等无法计算相对路径的情况，退回 repo 的绝对 POSIX 路径。
-    两种情况都能被 drift_checker 解析回 ``--repo``，不会再产生越界 ``../``。
+    默认 ``<repo>/arch/model.c4`` → ``../``。同一盘符上 ``--out`` 在 repo 之外时，用规范化的
+    相对路径。Windows 跨盘算不出相对路径时，改用 ``file:///`` URI：裸的 ``D:/...`` 会被
+    LikeC4 1.61.1 报 ``Expecting URI_WITH_SCHEMA``。drift_checker 会把这种 file URI 解析回本地目录。
     """
     repo = repo.resolve()
     if out is None:
@@ -173,12 +178,23 @@ def _link_prefix(repo: Path, out: Path | None) -> str:
     try:
         relative = Path(os.path.relpath(repo, base)).as_posix()
     except ValueError:
-        return repo.as_posix().rstrip("/") + "/"
-    return "" if relative == "." else relative.rstrip("/") + "/"
+        return _file_uri_prefix(repo)
+    prefix = "" if relative == "." else relative.rstrip("/") + "/"
+    if _DRIVE_PREFIX.match(prefix):
+        return _file_uri_prefix(repo)
+    return prefix
+
+
+def _file_uri_prefix(repo: Path) -> str:
+    """把仓库根写成带结尾斜杠的 ``file:`` URI，后面可以直接拼相对路径。"""
+    uri = repo.resolve().as_uri()
+    return uri if uri.endswith("/") else uri + "/"
 
 
 def _link_value(prefix: str, target: str) -> str:
-    """拼出 link 值；含空白时用单引号包起来，保证词法解析不会把路径切断。"""
+    """拼出 link 值。file URI 做百分号编码；普通路径含空白时用单引号包起来。"""
+    if prefix.startswith("file:"):
+        return prefix + quote(target, safe="/")
     value = f"{prefix}{target}"
     if any(char.isspace() for char in value):
         return "'" + value.replace("'", "\\'") + "'"

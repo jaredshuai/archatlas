@@ -1,8 +1,9 @@
 """单文件 HTML 的离线外链审计。
 
-除了 ``<script src``、``href="http`` 和 ``src="http``，还要抓 CSS ``url(http``。
+除了 ``<script src``、``href="http`` 和 ``src="http``，还要抓 CSS ``url(http``，
+以及内联脚本里的动态 ``import("https://...")`` / ``import(`https://...`)``。
 LikeC4 / ReactLikeC4 默认注入的 IBM Plex 字体会带 7 个 jsDelivr 地址，只查标签属性会漏掉。
-``xmlns="http://www.w3.org/2000/svg"`` 不是网络请求，不在这四条规则里。
+``xmlns="http://www.w3.org/2000/svg"`` 不是网络请求，不在这些规则里。
 """
 from __future__ import annotations
 
@@ -14,6 +15,11 @@ _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("href-http", re.compile(r"""\bhref\s*=\s*['"]https?://""", re.IGNORECASE)),
     ("src-http", re.compile(r"""\bsrc\s*=\s*['"]https?://""", re.IGNORECASE)),
     ("css-url-http", re.compile(r"""url\(\s*['"]?https?://""", re.IGNORECASE)),
+    # 只认动态 import( 后面立刻是 http(s) 字符串。相对路径和变量名不算外链。
+    (
+        "dynamic-import-http",
+        re.compile(r"""(?<![\w.])import\s*\(\s*(['"`])https?://""", re.IGNORECASE),
+    ),
 )
 # 内联脚本的正文里常有「拼一个 <script src>」的模板字符串。那不是浏览器会去拉的标签。
 _INLINE_SCRIPT = re.compile(
@@ -39,7 +45,8 @@ def audit_offline_html(html: str) -> tuple[OfflineHit, ...]:
     """返回全部外链命中。空元组表示这份 HTML 可以通过离线门禁。
 
     ``<script src`` 只认真正的标签。内联脚本里用来拼 DOM 的模板字符串不算外链。
-    ``src="http``、``href="http`` 和 CSS ``url(http`` 仍然全文扫描，字体地址常写在脚本常量里。
+    ``src="http``、``href="http``、CSS ``url(http`` 和动态 ``import(`` 外链仍然全文扫描，
+    字体地址和 CDN 模块常写在脚本常量里。
     """
     inline_scripts = _inline_script_spans(html)
     hits: list[OfflineHit] = []

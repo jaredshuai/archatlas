@@ -54,6 +54,35 @@ def test_absolute_local_link_binds_modules(tmp_path):
     assert set(declared.edges) == {("orders", "payments")}
 
 
+def test_file_uri_link_binds_modules(tmp_path):
+    """file URI 是给 LikeC4 的跨盘写法，对账仍要把它当成本地目录。"""
+    repo = tmp_path / "repo"
+    for module in ("orders", "payments"):
+        (repo / module).mkdir(parents=True)
+        (repo / module / "api.py").write_text("VALUE = 1\n", encoding="utf-8")
+    orders = (repo / "orders").resolve().as_uri()
+    payments = (repo / "payments").resolve().as_uri()
+    model = tmp_path / "model.c4"
+    model.write_text(
+        "\n".join(
+            [
+                "specification {}",
+                "model {",
+                f"  module orders {{ link {orders} }}",
+                f"  module payments {{ link {payments} }}",
+                "  orders -> payments 'pays'",
+                "}",
+                "",
+            ]
+        ),
+        encoding="utf-8",
+    )
+
+    declared = load_declared(model, repo)
+
+    assert declared.modules == ("orders", "payments")
+
+
 def test_https_link_is_still_ignored_for_module_binding(tmp_path):
     repo = tmp_path / "repo"
     (repo / "orders").mkdir(parents=True)

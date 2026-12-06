@@ -1,0 +1,26 @@
+{
+  "name": "archatlas-guide-shell",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "format": "prettier --write \"src/**/*.{ts,tsx,css}\" vite.config.ts index.html",
+    "build": "vite build"
+  },
+  "dependencies": {
+    "likec4": "1.61.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["esbuild"]
+  },
+  "devDependencies": {
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@vitejs/plugin-react": "^5.1.2",
+    "prettier": "^3.6.2",
+    "typescript": "^5.9.3",
+    "vite": "^6.4.1",
+    "vite-plugin-singlefile": "^2.3.0"
+  }
+}

@@ -10,7 +10,7 @@ from archatlas.drift_checker.observed import SourceError, extract_observed
 from archatlas.drift_checker.report import Report, reconcile
 
 PROTOCOL_VERSION = "2025-06-18"
-SERVER_INFO = {"name": "archatlas-mcp", "version": "0.1.1"}
+SERVER_INFO = {"name": "archatlas-mcp", "version": "0.2.0"}
 
 # JSON-RPC 错误码
 _PARSE_ERROR = -32700

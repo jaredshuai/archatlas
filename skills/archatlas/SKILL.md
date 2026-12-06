@@ -77,7 +77,7 @@ uv run archatlas migrate --repo . --base <重构前的 ref> --head <重构后的
 | 用途 | 统一 CLI |
 |---|---|
 | 对账 | `uv run archatlas check --repo <dir> --model <f.c4> [--changed-since <ref> \| --changed-files ...]` |
-| 活地图 | `uv run archatlas map --repo <dir> --model <f.c4> --out <f.html> [--renderer auto\|likec4\|legacy]` |
+| 活地图 | `uv run archatlas map --repo <dir> --model <f.c4> --out <f.html> [--renderer auto\|likec4\|legacy\|guide]` |
 | 迁移提案 | `uv run archatlas migrate --repo <dir> --base <ref> --head <ref>` |
 | MCP Server | `uv run archatlas mcp` |
 | 冷启动 | `uv run archatlas init --repo <dir> --out <dir>/arch/model.c4 [--layered]` |

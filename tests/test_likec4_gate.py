@@ -5,6 +5,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -12,7 +13,7 @@ import pytest
 from archatlas.likec4_gate.false_green import scan_likec4_streams
 from archatlas.likec4_gate.offline import audit_offline_html, neutralize_external_css_urls
 from archatlas.map_viewer.generate import generate
-from archatlas.map_viewer.likec4_render import Likec4GateError, compile_single_file
+from archatlas.map_viewer.likec4_render import Likec4GateError, compile_single_file, run_subprocess
 
 REPO_ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = REPO_ROOT / "examples" / "mini-shop"
@@ -86,6 +87,33 @@ def test_script_src_and_href_http_fail_offline_audit():
     kinds = {hit.kind for hit in audit_offline_html(html)}
 
     assert kinds == {"script-src", "href-http", "src-http"}
+
+
+def test_dynamic_https_import_inside_inline_script_is_an_offline_hit():
+    quoted = '<html><body><script>const mod = import("https://cdn.example/mod.js");</script></body></html>'
+    ticked = "<html><body><script>import(`https://cdn.example/mod.js`)</script></body></html>"
+
+    assert any(hit.kind == "dynamic-import-http" for hit in audit_offline_html(quoted))
+    assert any(hit.kind == "dynamic-import-http" for hit in audit_offline_html(ticked))
+
+
+def test_relative_dynamic_import_is_not_an_offline_hit():
+    html = '<html><body><script>const mod = import("./local.js");</script></body></html>'
+
+    assert audit_offline_html(html) == ()
+
+
+def test_subprocess_timeout_becomes_a_structured_gate_error(monkeypatch):
+    def boom(*_args, **_kwargs):
+        raise subprocess.TimeoutExpired(cmd="likec4", timeout=300)
+
+    monkeypatch.setattr("archatlas.map_viewer.likec4_render.subprocess.run", boom)
+
+    with pytest.raises(Likec4GateError) as caught:
+        run_subprocess(["likec4", "validate"], Path("."))
+
+    assert caught.value.report["stage"] == "timeout"
+    assert caught.value.report["ok"] is False
 
 
 def test_script_src_template_inside_inline_script_is_not_an_external_tag():

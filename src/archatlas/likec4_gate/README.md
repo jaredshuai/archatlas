@@ -18,7 +18,8 @@
 - `href="http` / `href="https`
 - `src="http` / `src="https`
 - CSS `url(http` / `url(https`，用来拦住 jsDelivr 上的 IBM Plex 字体
+- 内联脚本里的动态外链：`import(` 后面紧跟 http 或 https 字符串。相对路径的动态 import 不算
 
-`xmlns="http://www.w3.org/2000/svg"` 不是网络请求，不在这四条里。
+`xmlns="http://www.w3.org/2000/svg"` 不是网络请求，不在这些规则里。
 
 官方单文件构建默认带这些字体 URL。编译通道会先用 `neutralize_external_css_urls` 把它们换成 `url()`，再审计交付文件。脚本外链清不掉，命令以退出码 1 结束，并且不把 HTML 写到 `--out`。
