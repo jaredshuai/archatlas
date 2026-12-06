@@ -1,0 +1,779 @@
+{
+  "schemaVersion": "archatlas.guide/0.2",
+  "generator": "archatlas-init-layered",
+  "evidencePolicy": "机器写的人话一律是 inferred。confirmed 只能由人写入，本文件不会出现该级别。",
+  "countSource": "projected",
+  "views": [
+    {
+      "id": "overview",
+      "title": "这套下单示例由哪几块组成，怎么连？",
+      "layer": "overview",
+      "narration": "这一屏看整体：五个职能块和它们之间观测到的跨模块引用。",
+      "narrationEvidence": "inferred",
+      "nodeBudget": {
+        "maxNodes": 8,
+        "maxEdges": 8,
+        "actualNodes": 6,
+        "actualEdges": 8,
+        "containerCounts": true,
+        "countSource": "projected",
+        "passed": true,
+        "violations": [],
+        "omitted": []
+      },
+      "nodeIds": [
+        "app:minishop",
+        "module:inventory",
+        "module:notifications",
+        "module:orders",
+        "module:payments",
+        "module:shared"
+      ],
+      "edges": [
+        {
+          "source": "module:inventory",
+          "target": "module:notifications",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:inventory",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:notifications",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:inventory",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:notifications",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:payments",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:payments",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        }
+      ],
+      "recommendedNext": [
+        {
+          "viewId": "module_inventory",
+          "label": "看库存与预占"
+        },
+        {
+          "viewId": "module_notifications",
+          "label": "看通知分发"
+        },
+        {
+          "viewId": "module_orders",
+          "label": "看订单编排"
+        },
+        {
+          "viewId": "module_payments",
+          "label": "看支付与对账"
+        },
+        {
+          "viewId": "module_shared",
+          "label": "看公共基础"
+        },
+        {
+          "viewId": "audit_engineering",
+          "label": "打开工程体检"
+        }
+      ]
+    },
+    {
+      "id": "module_inventory",
+      "title": "库存与预占：和哪些模块直接引用？",
+      "layer": "module",
+      "narration": "这一屏只看库存与预占的直接引用：订单编排、通知分发和公共基础；邻居之间的连线不画。",
+      "narrationEvidence": "inferred",
+      "nodeBudget": {
+        "maxNodes": 8,
+        "maxEdges": 8,
+        "actualNodes": 4,
+        "actualEdges": 3,
+        "containerCounts": true,
+        "countSource": "projected",
+        "passed": true,
+        "violations": [],
+        "omitted": []
+      },
+      "nodeIds": [
+        "module:inventory",
+        "module:notifications",
+        "module:orders",
+        "module:shared"
+      ],
+      "edges": [
+        {
+          "source": "module:inventory",
+          "target": "module:notifications",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:inventory",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:inventory",
+          "kind": "biz",
+          "evidence": "observed"
+        }
+      ],
+      "recommendedNext": [
+        {
+          "viewId": "subpackage_inventory",
+          "label": "查看目录内部"
+        },
+        {
+          "viewId": "overview",
+          "label": "回到总览"
+        },
+        {
+          "viewId": "audit_engineering",
+          "label": "打开工程体检"
+        }
+      ]
+    },
+    {
+      "id": "subpackage_inventory",
+      "title": "库存与预占：目录内部还有下一级吗？",
+      "layer": "subpackage",
+      "narration": "该目录下没有观测到子目录，此屏只留模块本身；文件清单见节点源码路径。",
+      "narrationEvidence": "inferred",
+      "nodeBudget": {
+        "maxNodes": null,
+        "maxEdges": null,
+        "actualNodes": 1,
+        "actualEdges": 0,
+        "containerCounts": true,
+        "countSource": "projected",
+        "passed": true,
+        "violations": [],
+        "omitted": []
+      },
+      "nodeIds": [
+        "module:inventory"
+      ],
+      "edges": [],
+      "recommendedNext": [
+        {
+          "viewId": "module_inventory",
+          "label": "返回模块协作"
+        },
+        {
+          "viewId": "overview",
+          "label": "回到总览"
+        }
+      ]
+    },
+    {
+      "id": "module_notifications",
+      "title": "通知分发：和哪些模块直接引用？",
+      "layer": "module",
+      "narration": "这一屏只看通知分发的直接引用：库存、订单编排和公共基础；邻居之间的连线不画。",
+      "narrationEvidence": "inferred",
+      "nodeBudget": {
+        "maxNodes": 8,
+        "maxEdges": 8,
+        "actualNodes": 4,
+        "actualEdges": 3,
+        "containerCounts": true,
+        "countSource": "projected",
+        "passed": true,
+        "violations": [],
+        "omitted": []
+      },
+      "nodeIds": [
+        "module:notifications",
+        "module:inventory",
+        "module:orders",
+        "module:shared"
+      ],
+      "edges": [
+        {
+          "source": "module:inventory",
+          "target": "module:notifications",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:notifications",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:notifications",
+          "kind": "biz",
+          "evidence": "observed"
+        }
+      ],
+      "recommendedNext": [
+        {
+          "viewId": "subpackage_notifications",
+          "label": "查看目录内部"
+        },
+        {
+          "viewId": "overview",
+          "label": "回到总览"
+        },
+        {
+          "viewId": "audit_engineering",
+          "label": "打开工程体检"
+        }
+      ]
+    },
+    {
+      "id": "subpackage_notifications",
+      "title": "通知分发：目录内部还有下一级吗？",
+      "layer": "subpackage",
+      "narration": "该目录下没有观测到子目录，此屏只留模块本身；文件清单见节点源码路径。",
+      "narrationEvidence": "inferred",
+      "nodeBudget": {
+        "maxNodes": null,
+        "maxEdges": null,
+        "actualNodes": 1,
+        "actualEdges": 0,
+        "containerCounts": true,
+        "countSource": "projected",
+        "passed": true,
+        "violations": [],
+        "omitted": []
+      },
+      "nodeIds": [
+        "module:notifications"
+      ],
+      "edges": [],
+      "recommendedNext": [
+        {
+          "viewId": "module_notifications",
+          "label": "返回模块协作"
+        },
+        {
+          "viewId": "overview",
+          "label": "回到总览"
+        }
+      ]
+    },
+    {
+      "id": "module_orders",
+      "title": "订单编排：和哪些模块直接引用？",
+      "layer": "module",
+      "narration": "这一屏只看订单编排的直接引用：库存、支付、通知和公共基础；邻居之间的连线不画。",
+      "narrationEvidence": "inferred",
+      "nodeBudget": {
+        "maxNodes": 8,
+        "maxEdges": 8,
+        "actualNodes": 5,
+        "actualEdges": 4,
+        "containerCounts": true,
+        "countSource": "projected",
+        "passed": true,
+        "violations": [],
+        "omitted": []
+      },
+      "nodeIds": [
+        "module:orders",
+        "module:inventory",
+        "module:notifications",
+        "module:payments",
+        "module:shared"
+      ],
+      "edges": [
+        {
+          "source": "module:orders",
+          "target": "module:inventory",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:notifications",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:payments",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        }
+      ],
+      "recommendedNext": [
+        {
+          "viewId": "subpackage_orders",
+          "label": "查看目录内部"
+        },
+        {
+          "viewId": "overview",
+          "label": "回到总览"
+        },
+        {
+          "viewId": "audit_engineering",
+          "label": "打开工程体检"
+        }
+      ]
+    },
+    {
+      "id": "subpackage_orders",
+      "title": "订单编排：目录内部还有下一级吗？",
+      "layer": "subpackage",
+      "narration": "该目录下没有观测到子目录，此屏只留模块本身；文件清单见节点源码路径。",
+      "narrationEvidence": "inferred",
+      "nodeBudget": {
+        "maxNodes": null,
+        "maxEdges": null,
+        "actualNodes": 1,
+        "actualEdges": 0,
+        "containerCounts": true,
+        "countSource": "projected",
+        "passed": true,
+        "violations": [],
+        "omitted": []
+      },
+      "nodeIds": [
+        "module:orders"
+      ],
+      "edges": [],
+      "recommendedNext": [
+        {
+          "viewId": "module_orders",
+          "label": "返回模块协作"
+        },
+        {
+          "viewId": "overview",
+          "label": "回到总览"
+        }
+      ]
+    },
+    {
+      "id": "module_payments",
+      "title": "支付与对账：和哪些模块直接引用？",
+      "layer": "module",
+      "narration": "这一屏只看支付与对账的直接引用：订单编排和公共基础。",
+      "narrationEvidence": "inferred",
+      "nodeBudget": {
+        "maxNodes": 8,
+        "maxEdges": 8,
+        "actualNodes": 3,
+        "actualEdges": 2,
+        "containerCounts": true,
+        "countSource": "projected",
+        "passed": true,
+        "violations": [],
+        "omitted": []
+      },
+      "nodeIds": [
+        "module:payments",
+        "module:orders",
+        "module:shared"
+      ],
+      "edges": [
+        {
+          "source": "module:orders",
+          "target": "module:payments",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:payments",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        }
+      ],
+      "recommendedNext": [
+        {
+          "viewId": "subpackage_payments",
+          "label": "查看目录内部"
+        },
+        {
+          "viewId": "overview",
+          "label": "回到总览"
+        },
+        {
+          "viewId": "audit_engineering",
+          "label": "打开工程体检"
+        }
+      ]
+    },
+    {
+      "id": "subpackage_payments",
+      "title": "支付与对账：目录内部还有下一级吗？",
+      "layer": "subpackage",
+      "narration": "该目录下没有观测到子目录，此屏只留模块本身；文件清单见节点源码路径。",
+      "narrationEvidence": "inferred",
+      "nodeBudget": {
+        "maxNodes": null,
+        "maxEdges": null,
+        "actualNodes": 1,
+        "actualEdges": 0,
+        "containerCounts": true,
+        "countSource": "projected",
+        "passed": true,
+        "violations": [],
+        "omitted": []
+      },
+      "nodeIds": [
+        "module:payments"
+      ],
+      "edges": [],
+      "recommendedNext": [
+        {
+          "viewId": "module_payments",
+          "label": "返回模块协作"
+        },
+        {
+          "viewId": "overview",
+          "label": "回到总览"
+        }
+      ]
+    },
+    {
+      "id": "module_shared",
+      "title": "公共基础：被哪些模块引用？",
+      "layer": "module",
+      "narration": "这一屏看公共基础被谁引用：库存、通知、订单、支付四个业务模块都指向它。",
+      "narrationEvidence": "inferred",
+      "nodeBudget": {
+        "maxNodes": 8,
+        "maxEdges": 8,
+        "actualNodes": 5,
+        "actualEdges": 4,
+        "containerCounts": true,
+        "countSource": "projected",
+        "passed": true,
+        "violations": [],
+        "omitted": []
+      },
+      "nodeIds": [
+        "module:shared",
+        "module:inventory",
+        "module:notifications",
+        "module:orders",
+        "module:payments"
+      ],
+      "edges": [
+        {
+          "source": "module:inventory",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:notifications",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:payments",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        }
+      ],
+      "recommendedNext": [
+        {
+          "viewId": "subpackage_shared",
+          "label": "查看目录内部"
+        },
+        {
+          "viewId": "overview",
+          "label": "回到总览"
+        },
+        {
+          "viewId": "audit_engineering",
+          "label": "打开工程体检"
+        }
+      ]
+    },
+    {
+      "id": "subpackage_shared",
+      "title": "公共基础：目录内部还有下一级吗？",
+      "layer": "subpackage",
+      "narration": "该目录下没有观测到子目录，此屏只留模块本身；文件清单见节点源码路径。",
+      "narrationEvidence": "inferred",
+      "nodeBudget": {
+        "maxNodes": null,
+        "maxEdges": null,
+        "actualNodes": 1,
+        "actualEdges": 0,
+        "containerCounts": true,
+        "countSource": "projected",
+        "passed": true,
+        "violations": [],
+        "omitted": []
+      },
+      "nodeIds": [
+        "module:shared"
+      ],
+      "edges": [],
+      "recommendedNext": [
+        {
+          "viewId": "module_shared",
+          "label": "返回模块协作"
+        },
+        {
+          "viewId": "overview",
+          "label": "回到总览"
+        }
+      ]
+    },
+    {
+      "id": "story_pending",
+      "title": "待填写：一次操作怎样走完？",
+      "layer": "story",
+      "narration": "尚未生成 dynamic view。静态 import 只证明引用存在，不证明运行时顺序。请人工写成 4 到 7 步，参与者只用模块级元素，不要把父子元素放进同一步。",
+      "narrationEvidence": "inferred",
+      "nodeBudget": {
+        "maxNodes": 8,
+        "maxEdges": 8,
+        "actualNodes": 0,
+        "actualEdges": 0,
+        "containerCounts": false,
+        "countSource": "projected",
+        "passed": true,
+        "violations": [],
+        "omitted": []
+      },
+      "nodeIds": [],
+      "edges": [],
+      "recommendedNext": [
+        {
+          "viewId": "overview",
+          "label": "回到总览"
+        }
+      ]
+    },
+    {
+      "id": "audit_engineering",
+      "title": "工程体检：循环、高扇入和漂移在哪里？",
+      "layer": "audit",
+      "narration": "工程体检不是默认导览。循环、高扇入和漂移见 guide-manifest.json 的 diagnostics，不往总图上加边。",
+      "narrationEvidence": "inferred",
+      "nodeBudget": {
+        "maxNodes": null,
+        "maxEdges": null,
+        "actualNodes": 6,
+        "actualEdges": 8,
+        "containerCounts": false,
+        "countSource": "projected",
+        "passed": true,
+        "violations": [],
+        "omitted": []
+      },
+      "nodeIds": [
+        "app:minishop",
+        "module:inventory",
+        "module:notifications",
+        "module:orders",
+        "module:payments",
+        "module:shared"
+      ],
+      "edges": [
+        {
+          "source": "module:inventory",
+          "target": "module:notifications",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:inventory",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:notifications",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:inventory",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:notifications",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:payments",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:orders",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        },
+        {
+          "source": "module:payments",
+          "target": "module:shared",
+          "kind": "biz",
+          "evidence": "observed"
+        }
+      ],
+      "recommendedNext": [
+        {
+          "viewId": "overview",
+          "label": "回到总览"
+        }
+      ]
+    }
+  ],
+  "nodes": {
+    "app:minishop": {
+      "id": "app:minishop",
+      "displayName": "下单示例系统",
+      "layer": "overview",
+      "responsibility": "接收下单与取消请求，编排库存预占、扣款和通知。",
+      "evidence": "inferred",
+      "sourcePaths": []
+    },
+    "module:inventory": {
+      "id": "module:inventory",
+      "displayName": "库存与预占",
+      "layer": "module",
+      "responsibility": "记录各 SKU 的在手与预占数量，提供库存预占和释放；库存偏低时可能发出告警。",
+      "evidence": "inferred",
+      "sourcePaths": [
+        "inventory/__init__.py",
+        "inventory/reservation.py",
+        "inventory/stock.py"
+      ],
+      "sourceEvidence": "observed"
+    },
+    "module:notifications": {
+      "id": "module:notifications",
+      "displayName": "通知分发",
+      "layer": "module",
+      "responsibility": "按事件类型把领域事件分发到邮件或短信渠道。",
+      "evidence": "inferred",
+      "sourcePaths": [
+        "notifications/__init__.py",
+        "notifications/channels.py",
+        "notifications/dispatcher.py"
+      ],
+      "sourceEvidence": "observed"
+    },
+    "module:orders": {
+      "id": "module:orders",
+      "displayName": "订单编排",
+      "layer": "module",
+      "responsibility": "接收下单和取消请求，编排库存预占、扣款与通知，并保存订单记录。",
+      "evidence": "inferred",
+      "sourcePaths": [
+        "orders/__init__.py",
+        "orders/api.py",
+        "orders/repository.py",
+        "orders/service.py"
+      ],
+      "sourceEvidence": "observed"
+    },
+    "module:payments": {
+      "id": "module:payments",
+      "displayName": "支付与对账",
+      "layer": "module",
+      "responsibility": "封装扣款与退款，并比对扣款记录和应收金额。",
+      "evidence": "inferred",
+      "sourcePaths": [
+        "payments/__init__.py",
+        "payments/gateway.py",
+        "payments/reconciliation.py"
+      ],
+      "sourceEvidence": "observed"
+    },
+    "module:shared": {
+      "id": "module:shared",
+      "displayName": "公共基础",
+      "layer": "module",
+      "responsibility": "存放跨模块共用的金额与订单模型、领域事件、ID 和日志工具。",
+      "evidence": "inferred",
+      "sourcePaths": [
+        "shared/__init__.py",
+        "shared/events.py",
+        "shared/ids.py",
+        "shared/logging.py",
+        "shared/models.py"
+      ],
+      "sourceEvidence": "observed"
+    }
+  },
+  "diagnostics": {
+    "cycles": [],
+    "reverseEdges": [],
+    "godModules": [
+      {
+        "id": "module:shared",
+        "inDegree": 4,
+        "threshold": 3,
+        "evidence": "observed"
+      }
+    ],
+    "drift": {
+      "undeclared": 0,
+      "missing": 0,
+      "forbidden": 0,
+      "undeclaredEdges": [],
+      "missingEdges": [],
+      "forbiddenEdges": []
+    }
+  },
+  "predicateLint": [],
+  "needsConfirmation": [
+    "公共基础待确认：shared 被其余 4 个业务模块全部引用，候选归类为公共基础模块；请确认它是否只放通用工具、不含业务规则。",
+    "边界待确认：当前模块按一级目录划分，目录名只说明文件位置；若真实业务边界跨目录或落在目录内部，请调整元素归属后再确认。",
+    "入口待确认：仓库内未观测到 Web 框架、启动入口或 API 配置；这套系统对外暴露成什么形态还不清楚，待人工确认。"
+  ]
+}
