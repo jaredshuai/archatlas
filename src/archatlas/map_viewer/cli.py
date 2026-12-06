@@ -2,12 +2,14 @@
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
 from archatlas.drift_checker.model import ModelError
 from archatlas.drift_checker.observed import SourceError
 from archatlas.map_viewer.generate import generate
+from archatlas.map_viewer.likec4_render import Likec4GateError, compile_single_file, resolve_likec4_invocation
 
 EXIT_OK = 0
 EXIT_ERROR = 1
@@ -22,6 +24,7 @@ class _ArgumentParser(argparse.ArgumentParser):
 
 
 def build_parser() -> argparse.ArgumentParser:
+    """构造 map 命令行。``--renderer`` 默认 legacy，避免没装 Node 时改变 v0.1 的行为。"""
     parser = _ArgumentParser(
         prog="spikes.map_viewer",
         description="把 LikeC4 模型 × 源码对账结果渲染成离线单文件 2D 交互活地图。",
@@ -29,22 +32,74 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--repo", required=True, type=Path, help="源码根目录；它的一级目录就是模块")
     parser.add_argument("--model", required=True, type=Path, help="LikeC4 模型文件（.c4）")
     parser.add_argument("--out", required=True, type=Path, help="输出 HTML 路径（建议写到 dist/ 或临时目录）")
+    parser.add_argument(
+        "--renderer",
+        choices=("auto", "likec4", "legacy"),
+        default="legacy",
+        help="legacy 是 v0.1 离线 HTML；likec4 调用官方 1.61.1 编译单文件；auto 在缺少 CLI 时回退 legacy",
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
+    """按 ``--renderer`` 生成 HTML。likec4 门禁失败返回 1，不把未通过审计的文件写成成功。"""
     args = build_parser().parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="backslashreplace")
+    renderer = _select_renderer(args.renderer)
+    if renderer is None:
+        return EXIT_ERROR
+    if renderer == "legacy":
+        return _render_legacy(args.repo, args.model, args.out)
+    return _render_likec4(args.model, args.out)
+
+
+def _select_renderer(requested: str) -> str | None:
+    """把 auto 落实成 likec4 或 legacy。显式 likec4 但本机没有 CLI 时返回 None。"""
+    if requested == "legacy":
+        return "legacy"
+    if resolve_likec4_invocation() is None:
+        if requested == "auto":
+            print(
+                "warning: 未找到 npx 或 likec4，无法调用 LikeC4 1.61.1，已回退到 legacy 离线地图。",
+                file=sys.stderr,
+            )
+            return "legacy"
+        print("error: 未找到 npx 或 likec4，无法使用 --renderer likec4", file=sys.stderr)
+        return None
+    return "likec4"
+
+
+def _render_legacy(repo: Path, model: Path, out: Path) -> int:
+    """走 v0.1 的离线 HTML 生成器。"""
     try:
-        payload = generate(args.repo, args.model, args.out)
+        payload = generate(repo, model, out)
     except (OSError, UnicodeDecodeError, SyntaxError, ModelError, SourceError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return EXIT_ERROR
     summary = payload["summary"]
     print(
-        f"written: {args.out.as_posix()}  "
+        f"written: {out.as_posix()}  "
         f"modules={len(payload['modules'])}  matched={summary['matched']}  "
         f"undeclared={summary['undeclared_dependency']}  missing={summary['missing_in_code']}"
     )
     return EXIT_OK
+
+
+def _render_likec4(model: Path, out: Path) -> int:
+    """调用官方 LikeC4，失败时把结构化诊断打到 stderr。"""
+    try:
+        compile_single_file(model, out)
+    except Likec4GateError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        print(json.dumps(exc.report, ensure_ascii=False), file=sys.stderr)
+        return EXIT_ERROR
+    except OSError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return EXIT_ERROR
+    print(f"written: {out.as_posix()}  renderer=likec4")
+    return EXIT_OK
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

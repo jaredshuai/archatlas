@@ -1,0 +1,74 @@
+"""单文件 HTML 的离线外链审计。
+
+除了 ``<script src``、``href="http`` 和 ``src="http``，还要抓 CSS ``url(http``。
+LikeC4 / ReactLikeC4 默认注入的 IBM Plex 字体会带 7 个 jsDelivr 地址，只查标签属性会漏掉。
+``xmlns="http://www.w3.org/2000/svg"`` 不是网络请求，不在这四条规则里。
+"""
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass
+
+_PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
+    ("script-src", re.compile(r"<script\b[^>]*\bsrc\s*=", re.IGNORECASE)),
+    ("href-http", re.compile(r"""\bhref\s*=\s*['"]https?://""", re.IGNORECASE)),
+    ("src-http", re.compile(r"""\bsrc\s*=\s*['"]https?://""", re.IGNORECASE)),
+    ("css-url-http", re.compile(r"""url\(\s*['"]?https?://""", re.IGNORECASE)),
+)
+# 内联脚本的正文里常有「拼一个 <script src>」的模板字符串。那不是浏览器会去拉的标签。
+_INLINE_SCRIPT = re.compile(
+    r"<script\b(?![^>]*\bsrc\s*=)[^>]*>.*?</script>",
+    re.IGNORECASE | re.DOTALL,
+)
+_CSS_URL_HTTP = re.compile(r"""url\(\s*(['"]?)https?://[^)'"]*\1\s*\)""", re.IGNORECASE)
+
+
+@dataclass(frozen=True)
+class OfflineHit:
+    """一处外链。``excerpt`` 只保留命中点附近的一小段。"""
+
+    kind: str
+    excerpt: str
+
+    def to_dict(self) -> dict[str, str]:
+        """序列化成门禁报告里的一条 hit。"""
+        return {"kind": self.kind, "excerpt": self.excerpt}
+
+
+def audit_offline_html(html: str) -> tuple[OfflineHit, ...]:
+    """返回全部外链命中。空元组表示这份 HTML 可以通过离线门禁。
+
+    ``<script src`` 只认真正的标签。内联脚本里用来拼 DOM 的模板字符串不算外链。
+    ``src="http``、``href="http`` 和 CSS ``url(http`` 仍然全文扫描，字体地址常写在脚本常量里。
+    """
+    inline_scripts = _inline_script_spans(html)
+    hits: list[OfflineHit] = []
+    for kind, pattern in _PATTERNS:
+        for match in pattern.finditer(html):
+            if kind == "script-src" and _inside(inline_scripts, match.start()):
+                continue
+            start = max(0, match.start() - 24)
+            excerpt = html[start : match.end() + 48].replace("\n", " ")[:180]
+            hits.append(OfflineHit(kind, excerpt))
+            if len(hits) >= 50:
+                return tuple(hits)
+    return tuple(hits)
+
+
+def _inline_script_spans(html: str) -> tuple[tuple[int, int], ...]:
+    """内联 ``<script>``（没有 src）从开头到结束标签的区间。"""
+    return tuple((match.start(), match.end()) for match in _INLINE_SCRIPT.finditer(html))
+
+
+def _inside(spans: tuple[tuple[int, int], ...], index: int) -> bool:
+    """``index`` 是否落在某个区间里。"""
+    return any(start <= index < end for start, end in spans)
+
+
+def neutralize_external_css_urls(html: str) -> str:
+    """把 CSS ``url(http...)`` 换成空的 ``url()``。
+
+    官方单文件构建会注入 jsDelivr 字体。交付文件必须先去掉这些地址，再跑
+    ``audit_offline_html``；脚本或其它 http 资源换不掉，门禁仍然失败。
+    """
+    return _CSS_URL_HTTP.sub("url()", html)

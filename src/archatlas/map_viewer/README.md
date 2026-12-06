@@ -11,11 +11,14 @@
 
 ```powershell
 uv run python -m spikes.map_viewer --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/mini-shop-map.html
+uv run archatlas map --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/mini-shop-map.html --renderer legacy
 ```
 
-生成的 `dist/mini-shop-map.html` 是**完全自包含**的单文件（模板、样式、脚本、数据全部内嵌，不引用任何 CDN 或字体），双击即可在浏览器中打开。`/dist/` 已加入 `.gitignore`，生成物不入库。
+`--renderer` 默认 `legacy`，就是上面这条 v0.1 离线 HTML，不需要 Node。`likec4` 改为调用官方 LikeC4 1.61.1 编译单文件（`--output-single-file --use-hash-history`），并强制做两道门禁：退出码之外还要扫描 stderr 里的假绿诊断，交付前还要去掉并复查 CSS `url(http`。`auto` 在本机没有 `npx` / `likec4` 时打印提示并回退到 `legacy`；CLI 存在但编译被门禁拒绝时不会回退。
 
-退出码：`0` 成功；`1` 参数错误、模型无法解析或源码语法错误（stderr 以 `error:` 开头）。
+生成的 `dist/mini-shop-map.html` 在 `legacy` 下是**完全自包含**的单文件（模板、样式、脚本、数据全部内嵌，不引用任何 CDN 或字体），双击即可在浏览器中打开。`/dist/` 已加入 `.gitignore`，生成物不入库。
+
+退出码：`0` 成功；`1` 参数错误、模型无法解析、源码语法错误，或 `likec4` 门禁失败（stderr 以 `error:` 开头，并附结构化诊断）。
 
 ## 2. 界面结构
 
