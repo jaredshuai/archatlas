@@ -3,12 +3,15 @@
 除了 ``<script src``、``href="http`` 和 ``src="http``，还要抓 CSS ``url(http``，
 以及内联脚本里的动态 ``import("https://...")`` / ``import(`https://...`)``。
 LikeC4 / ReactLikeC4 默认注入的 IBM Plex 字体会带 7 个 jsDelivr 地址，只查标签属性会漏掉。
+官方单文件包还会懒加载 mermaid：``import(https://cdn.jsdelivr.net/npm/mermaid@...)``。
+这一处先改写成 ``data:`` stub，其它未知的动态 ``import(http...)`` 仍然硬拦截。
 ``xmlns="http://www.w3.org/2000/svg"`` 不是网络请求，不在这些规则里。
 """
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
+from urllib.parse import quote
 
 _PATTERNS: tuple[tuple[str, re.Pattern[str]], ...] = (
     ("script-src", re.compile(r"<script\b[^>]*\bsrc\s*=", re.IGNORECASE)),
@@ -27,6 +30,16 @@ _INLINE_SCRIPT = re.compile(
     re.IGNORECASE | re.DOTALL,
 )
 _CSS_URL_HTTP = re.compile(r"""url\(\s*(['"]?)https?://[^)'"]*\1\s*\)""", re.IGNORECASE)
+# LikeC4 1.61.1 单文件构建无条件带上的 mermaid 懒加载。只改写这一处 CDN，其它 http import 留给审计。
+_MERMAID_DYNAMIC_IMPORT = re.compile(
+    r"""(?<![\w.])import\s*\(\s*(['"`])https?://cdn\.jsdelivr\.net/npm/mermaid@[^'"`]*\1\s*\)""",
+    re.IGNORECASE,
+)
+_MERMAID_STUB = (
+    'import("data:text/javascript;charset=utf-8,'
+    + quote("throw new Error('离线未打包 mermaid')", safe="")
+    + '")'
+)
 
 
 @dataclass(frozen=True)
@@ -79,3 +92,13 @@ def neutralize_external_css_urls(html: str) -> str:
     ``audit_offline_html``；脚本或其它 http 资源换不掉，门禁仍然失败。
     """
     return _CSS_URL_HTTP.sub("url()", html)
+
+
+def neutralize_external_dynamic_imports(html: str) -> str:
+    """把已知的 LikeC4 mermaid CDN 动态 import 改写成本地 ``data:`` stub。
+
+    用到 mermaid 视图时，浏览器执行这段 stub，抛出「离线未打包 mermaid」。
+    其它 ``import(https://...)`` 原样留下，交给 ``audit_offline_html`` 硬拦截。
+    调用方要在审计之前调用本函数。
+    """
+    return _MERMAID_DYNAMIC_IMPORT.sub(_MERMAID_STUB, html)

@@ -100,6 +100,41 @@ def project_layered(draft: Draft, app_name: str) -> Projection:
     return Projection(app_name, tuple(nodes), tuple(views), tuple(draft.notes))
 
 
+def _specification_lines() -> list[str]:
+    """写出元素规格。``size`` / ``textSize`` 决定节点在整图缩放前的字号。
+
+    大屏上的小窗口会把整张总览缩进视口，图内文字跟着一起变小。
+    application 用 xl/lg，module 用 lg/lg，让总览和模块图在常规窗口里仍能读清。
+    subpackage 用 md/md，子包图保持紧凑。
+    """
+    return [
+        "specification {",
+        "  element application {",
+        "    style {",
+        "      size xl",
+        "      textSize lg",
+        "    }",
+        "  }",
+        "  element module {",
+        "    style {",
+        "      size lg",
+        "      textSize lg",
+        "    }",
+        "  }",
+        "  element subpackage {",
+        "    style {",
+        "      size md",
+        "      textSize md",
+        "    }",
+        "  }",
+        "  relationship biz",
+        "  relationship detail",
+        "  relationship code",
+        "  relationship reverse",
+        "}",
+    ]
+
+
 def render_layered_c4(draft: Draft, app_name: str, out: Path | None = None) -> str:
     """渲染可被 drift_checker 对账的三层候选 ``.c4``。每条跨模块边恰好对应一条 observed import。"""
     projection = project_layered(draft, app_name)
@@ -107,15 +142,7 @@ def render_layered_c4(draft: Draft, app_name: str, out: Path | None = None) -> s
     sub_by_module = {module.name: _subpackages(draft.repo, module) for module in draft.modules}
     lines = [HEADER.rstrip("\n"), _LAYERED_NOTE.rstrip("\n"), ""]
     lines += [
-        "specification {",
-        "  element application",
-        "  element module",
-        "  element subpackage",
-        "  relationship biz",
-        "  relationship detail",
-        "  relationship code",
-        "  relationship reverse",
-        "}",
+        *_specification_lines(),
         "",
         "model {",
         f"  application {app_name} {_c4_string('Application')} {{",

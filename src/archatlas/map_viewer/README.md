@@ -14,7 +14,7 @@ uv run python -m spikes.map_viewer --repo examples/mini-shop --model examples/mi
 uv run archatlas map --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/mini-shop-map.html --renderer legacy
 ```
 
-`--renderer` 默认 `legacy`，就是上面这条 v0.1 离线 HTML，不需要 Node。`likec4` 改为调用官方 LikeC4 1.61.1 编译单文件（`--output-single-file --use-hash-history`），并强制做两道门禁：退出码之外还要扫描 stderr 里的假绿诊断，交付前还要去掉并复查 CSS `url(http`。`guide` 用官方 `likec4 gen react` 加 `ReactLikeC4` 打一份左图右旁白的单文件 HTML（`injectFontCss={false}`），同样先过离线审计。`auto` 在本机没有 `npx` / `likec4` 时打印提示并回退到 `legacy`，不会改走 `guide`；CLI 存在但编译被门禁拒绝时不会回退。LikeC4 单次命令超过 300 秒按超时失败。
+`--renderer` 默认 `legacy`，就是上面这条 v0.1 离线 HTML，不需要 Node。`likec4` 改为调用官方 LikeC4 1.61.1 编译单文件（`--output-single-file --use-hash-history`），并强制做两道门禁：退出码之外还要扫描 stderr 里的假绿诊断，交付前还要去掉并复查 CSS `url(http`，并把官方包自带的 mermaid CDN 动态 import 改写成离线 stub。`guide` 用官方 `likec4 gen react` 加 `ReactLikeC4` 打一份左图右旁白的单文件 HTML（`injectFontCss={false}`），同样先过离线审计。`auto` 在本机没有 `npx` / `likec4` 时打印提示并回退到 `legacy`，不会改走 `guide`；CLI 存在但编译被门禁拒绝时不会回退。LikeC4 单次命令超过 300 秒按超时失败。
 
 生成的 `dist/mini-shop-map.html` 在 `legacy` 下是**完全自包含**的单文件（模板、样式、脚本、数据全部内嵌，不引用任何 CDN 或字体），双击即可在浏览器中打开。`/dist/` 已加入 `.gitignore`，生成物不入库。
 

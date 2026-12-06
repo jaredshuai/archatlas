@@ -306,5 +306,10 @@ def test_render_marks_candidate_and_not_confirmed_status(tmp_path: Path):
     assert "STATUS: CANDIDATE" in text
     assert "requires human confirmation" in text
     assert "evidence_layer: confirmed" not in text
+    assert "size xl" in text
+    assert "textSize lg" in text
+    specification = text.split("model {", 1)[0]
+    assert specification.count("size lg") == 1
+    assert "textSize md" in specification
     assert "-[biz]->" in text
     assert lint_tagged_views(text) == []

@@ -1,8 +1,9 @@
 """把 LikeC4 模型编译成 ReactLikeC4 单文件薄导览壳。
 
 流程：定位仓内 ``guide_shell``，必要时用 pnpm 安装依赖，``likec4 gen react`` 生成绑定了模型的
-组件，把 ``guide-manifest.json``（没有就从视图标题合成一份）放进临时目录，再用 Vite
-单文件插件打包。交付前清掉 CSS ``url(http`` 并跑离线审计。门禁失败不写 ``--out``。
+组件，把 ``guide-manifest.json``（没有就从视图标题和 include 谓词合成一份）放进临时目录，再用 Vite
+单文件插件打包。交付前清掉 CSS ``url(http`` 和已知的 mermaid CDN 动态 import，再跑离线审计。
+门禁失败不写 ``--out``。
 """
 from __future__ import annotations
 
@@ -11,13 +12,20 @@ import os
 import re
 import shutil
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from archatlas.drift_checker.model import Element, ModelError, _Parser, _resolve, tokenize
 from archatlas.guide.budget import extract_view_bodies
 from archatlas.guide.manifest import SCHEMA_VERSION
 from archatlas.likec4_gate.false_green import scan_likec4_streams
-from archatlas.likec4_gate.offline import audit_offline_html, neutralize_external_css_urls
+from archatlas.likec4_gate.offline import (
+    audit_offline_html,
+    neutralize_external_css_urls,
+    neutralize_external_dynamic_imports,
+)
+from archatlas.map_viewer.model_tree import _element_descriptions
 from archatlas.map_viewer.likec4_render import (
     CommandResult,
     Likec4GateError,
@@ -34,6 +42,11 @@ _DESCRIPTION = re.compile(
     re.DOTALL,
 )
 _LAYER = re.compile(r"archatlas:layer=(overview|module|subpackage|story|audit)\b")
+_VIEW_OF = re.compile(r"\bview\s+([A-Za-z_]\w*)\s+of\s+([A-Za-z_][\w.]*)")
+_PREDICATE = re.compile(r"(include|exclude)\s+(.+)")
+_WHERE = re.compile(r"\s+where\b")
+_WITH = re.compile(r"\s+with\b")
+_QUOTED = re.compile(r"""'((?:\\'|[^'\n])*)'|"((?:\\"|[^"\n])*)\"""")
 
 
 def guide_shell_dir() -> Path:
@@ -141,7 +154,9 @@ def _compile_into(
                 "Vite 没有产出 index.html",
                 {"ok": False, "stage": "vite", "hits": []},
             )
-        cleaned = neutralize_external_css_urls(html_path.read_text(encoding="utf-8"))
+        cleaned = neutralize_external_dynamic_imports(
+            neutralize_external_css_urls(html_path.read_text(encoding="utf-8"))
+        )
         hits = audit_offline_html(cleaned)
         if hits:
             raise Likec4GateError(
@@ -172,13 +187,20 @@ def load_guide_manifest(model: Path) -> dict[str, Any]:
 
 
 def synthesize_guide_manifest(model: Path) -> dict[str, Any]:
-    """从 ``.c4`` 的 view 标题和描述抽出旁白。节点清单留空，不编造 nodeIds。"""
+    """从 ``.c4`` 的视图标题、描述和 include 谓词合成只读旁白。
+
+    没有旁边的 ``guide-manifest.json`` 时，每张视图的 ``nodeIds`` 按谓词展开成模型里的真实 FQN。
+    这些句子和节点清单的证据级别是 inferred，本函数不写 confirmed。
+    """
     source = _read_project_source(model)
     found = extract_view_bodies(source)
+    facts = _try_model_facts(source)
+    scopes = _view_scopes(source)
     views: list[dict[str, Any]] = []
     for view_id, body in found:
         title = _first_group(_TITLE, body) or view_id
         narration = _unescape(_first_group(_DESCRIPTION, body) or "")
+        node_ids = _node_ids_for_view(body, scopes.get(view_id), facts) if facts else []
         views.append(
             {
                 "id": view_id,
@@ -186,8 +208,8 @@ def synthesize_guide_manifest(model: Path) -> dict[str, Any]:
                 "layer": _guess_layer(view_id, body),
                 "narration": narration or "这张视图没有写 description。",
                 "narrationEvidence": "inferred",
-                "nodeIds": [],
-                "nodeBudget": {"passed": True, "actualNodes": 0, "countSource": "projected"},
+                "nodeIds": node_ids,
+                "nodeBudget": {"passed": True, "actualNodes": len(node_ids), "countSource": "projected"},
                 "edges": [],
                 "recommendedNext": [],
             }
@@ -196,11 +218,15 @@ def synthesize_guide_manifest(model: Path) -> dict[str, Any]:
         view["recommendedNext"] = [
             {"viewId": other["id"], "label": other["title"]} for other in views if other["id"] != view["id"]
         ][:4]
+    if facts is None:
+        note = "未找到 guide-manifest.json，模型语法超出解析子集，右栏只有从 .c4 标题抽出的旁白。"
+    else:
+        note = "未找到 guide-manifest.json。旁白来自视图标题，nodeIds 按 include 谓词从模型展开，证据级别是 inferred。"
     return {
         "schemaVersion": SCHEMA_VERSION,
         "generator": "archatlas-map-guide-synthesize",
         "views": views,
-        "nodes": {},
+        "nodes": _nodes_from_facts(facts) if facts else {},
         "diagnostics": {
             "cycles": [],
             "reverseEdges": [],
@@ -214,8 +240,207 @@ def synthesize_guide_manifest(model: Path) -> dict[str, Any]:
                 "forbiddenEdges": [],
             },
         },
-        "needsConfirmation": ["未找到 guide-manifest.json，右栏只有从 .c4 标题抽出的旁白。"],
+        "needsConfirmation": [note],
     }
+
+
+@dataclass
+class _ModelFacts:
+    """合成 manifest 时用到的模型索引。关系端点已经解析成 FQN。"""
+
+    elements: dict[str, Element]
+    relations: list[tuple[str, str]]
+    titles: dict[str, str]
+    descriptions: dict[str, str]
+
+
+def _try_model_facts(source: str) -> _ModelFacts | None:
+    """解析元素、标题和关系。语法超出对账器子集时返回 None，旁白仍然可以生成。"""
+    try:
+        tokens = tokenize(source)
+        parser = _Parser(tokens)
+        parser.parse()
+    except ModelError:
+        return None
+    relations: list[tuple[str, str]] = []
+    for raw in parser.relations:
+        try:
+            source_element = _resolve(parser.elements, raw.source, raw.scope, raw.line)
+            target_element = _resolve(parser.elements, raw.target, raw.scope, raw.line)
+        except ModelError:
+            continue
+        relations.append((source_element.fqn, target_element.fqn))
+    return _ModelFacts(
+        elements=parser.elements,
+        relations=relations,
+        titles=_titles_on_name_lines(source, parser.elements),
+        descriptions=_element_descriptions(tokens),
+    )
+
+
+def _titles_on_name_lines(source: str, elements: dict[str, Element]) -> dict[str, str]:
+    """元素名字那一行上的第一段引号是 LikeC4 标题。没有标题时调用方回退到元素名。"""
+    lines = source.splitlines()
+    titles: dict[str, str] = {}
+    for element in elements.values():
+        if element.line < 1 or element.line > len(lines):
+            continue
+        match = _QUOTED.search(lines[element.line - 1])
+        if not match:
+            continue
+        raw = next(group for group in match.groups() if group is not None)
+        titles[element.fqn] = _unescape(raw)
+    return titles
+
+
+def _view_scopes(source: str) -> dict[str, str]:
+    """读取 ``view id of element`` 里的元素引用。没有 ``of`` 的视图不在结果里。"""
+    return {match.group(1): match.group(2) for match in _VIEW_OF.finditer(source)}
+
+
+def _node_ids_for_view(body: str, scope_ref: str | None, facts: _ModelFacts) -> list[str]:
+    """按 include / exclude 的书写顺序展开这一屏上的元素 FQN。
+
+    无作用域的 ``include *`` 只取顶层元素；``parent.*`` 只取直接子元素。
+    ``view id of element`` 还会补上连到这组节点、但自己不在组里的关系端点。
+    """
+    scope = _resolve_ref(scope_ref, None, facts.elements) if scope_ref else None
+    selected: set[str] = set()
+    excluded: set[str] = set()
+    for operation, predicate in _predicate_lines(body):
+        ids = _expand_predicate(predicate, scope, facts.elements)
+        if operation == "exclude":
+            selected -= ids
+            excluded |= ids
+        else:
+            selected |= ids
+    if scope:
+        selected |= _boundary_neighbors(selected, facts.relations) - excluded
+    return sorted(selected)
+
+
+def _predicate_lines(body: str) -> list[tuple[str, str]]:
+    """抽出视图正文里的 include / exclude 谓词，忽略行注释。"""
+    found: list[tuple[str, str]] = []
+    for raw in body.splitlines():
+        code = raw.split("//", 1)[0].strip()
+        match = _PREDICATE.match(code)
+        if match:
+            found.append((match.group(1), match.group(2).strip()))
+    return found
+
+
+def _expand_predicate(predicate: str, scope: str | None, elements: dict[str, Element]) -> set[str]:
+    """展开一条谓词。``where`` / ``with`` 过滤不在这里求值，只展开它前面的选择器。"""
+    head = _WHERE.split(predicate, maxsplit=1)[0]
+    head = _WITH.split(head, maxsplit=1)[0].strip()
+    if "->" in head:
+        found: set[str] = set()
+        for side in (part.strip() for part in head.split("->", 1)):
+            if not side or side == "*":
+                found.update(_wildcard_star(scope, elements))
+            else:
+                found.update(_expand_selector(side, scope, elements))
+        return found
+    found = set()
+    for part in head.split(","):
+        selector = part.strip()
+        if selector:
+            found.update(_expand_selector(selector, scope, elements))
+    return found
+
+
+def _expand_selector(selector: str, scope: str | None, elements: dict[str, Element]) -> set[str]:
+    """把 ``*``、``name.*``、``name.**`` 或具体元素名展开成 FQN。"""
+    if selector == "*":
+        return _wildcard_star(scope, elements)
+    if selector.endswith(".**"):
+        root = _resolve_ref(selector[:-3], scope, elements)
+        return _with_descendants(root, elements) if root else set()
+    if selector.endswith(".*") or selector.endswith("._"):
+        root = _resolve_ref(selector[:-2], scope, elements)
+        if root is None or root not in elements:
+            return set()
+        return {child.fqn for child in elements[root].children}
+    resolved = _resolve_ref(selector, scope, elements)
+    return {resolved} if resolved else set()
+
+
+def _wildcard_star(scope: str | None, elements: dict[str, Element]) -> set[str]:
+    """``include *``：有作用域时是该元素加直接子元素，否则是全部顶层元素。"""
+    if scope and scope in elements:
+        parent = elements[scope]
+        return {parent.fqn, *(child.fqn for child in parent.children)}
+    return {element.fqn for element in elements.values() if element.parent is None}
+
+
+def _with_descendants(fqn: str, elements: dict[str, Element]) -> set[str]:
+    """返回元素自己和全部后代。"""
+    found = {fqn}
+    stack = [fqn]
+    while stack:
+        current = elements.get(stack.pop())
+        if current is None:
+            continue
+        for child in current.children:
+            if child.fqn not in found:
+                found.add(child.fqn)
+                stack.append(child.fqn)
+    return found
+
+
+def _resolve_ref(name: str | None, scope: str | None, elements: dict[str, Element]) -> str | None:
+    """从作用域向外解析元素引用。短名只有唯一后缀匹配时才采用。"""
+    if not name:
+        return None
+    if name in elements:
+        return name
+    prefix = scope.split(".") if scope else []
+    while True:
+        candidate = ".".join([*prefix, name]) if prefix else name
+        if candidate in elements:
+            return candidate
+        if not prefix:
+            break
+        prefix.pop()
+    suffix = f".{name}"
+    matches = [fqn for fqn in elements if fqn == name or fqn.endswith(suffix)]
+    if len(matches) == 1:
+        return matches[0]
+    return None
+
+
+def _boundary_neighbors(selected: set[str], relations: list[tuple[str, str]]) -> set[str]:
+    """补上连到已选节点、但自己不在选中集合里的关系端点。"""
+    extra: set[str] = set()
+    for source, target in relations:
+        source_in = _touches(source, selected)
+        target_in = _touches(target, selected)
+        if source_in and not target_in:
+            extra.add(target)
+        elif target_in and not source_in:
+            extra.add(source)
+    return extra
+
+
+def _touches(fqn: str, selected: set[str]) -> bool:
+    """FQN 自己在集合里，或是集合中某个元素的后代。"""
+    if fqn in selected:
+        return True
+    return any(fqn.startswith(item + ".") for item in selected)
+
+
+def _nodes_from_facts(facts: _ModelFacts) -> dict[str, dict[str, str]]:
+    """为模型里的每个元素写一张 inferred 卡片。显示名优先用标题。"""
+    nodes: dict[str, dict[str, str]] = {}
+    for element in facts.elements.values():
+        nodes[element.fqn] = {
+            "id": element.fqn,
+            "displayName": facts.titles.get(element.fqn) or element.name,
+            "responsibility": facts.descriptions.get(element.fqn, ""),
+            "evidence": "inferred",
+        }
+    return nodes
 
 
 def _read_project_source(model: Path) -> str:

@@ -22,4 +22,4 @@
 
 `xmlns="http://www.w3.org/2000/svg"` 不是网络请求，不在这些规则里。
 
-官方单文件构建默认带这些字体 URL。编译通道会先用 `neutralize_external_css_urls` 把它们换成 `url()`，再审计交付文件。脚本外链清不掉，命令以退出码 1 结束，并且不把 HTML 写到 `--out`。
+官方单文件构建默认带这些字体 URL，还会懒加载 mermaid（`import(https://cdn.jsdelivr.net/npm/mermaid@...)`）。编译通道会先用 `neutralize_external_css_urls` 把字体地址换成 `url()`，再用 `neutralize_external_dynamic_imports` 把这一处 mermaid CDN 改写成 `data:` stub（用到 mermaid 视图时抛出「离线未打包 mermaid」），然后审计交付文件。其它未知的 `import(http...)` 和脚本外链清不掉，命令以退出码 1 结束，并且不把 HTML 写到 `--out`。

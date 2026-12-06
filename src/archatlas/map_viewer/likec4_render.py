@@ -13,7 +13,11 @@ from pathlib import Path
 from typing import Any, Callable, Protocol
 
 from archatlas.likec4_gate.false_green import scan_likec4_streams
-from archatlas.likec4_gate.offline import audit_offline_html, neutralize_external_css_urls
+from archatlas.likec4_gate.offline import (
+    audit_offline_html,
+    neutralize_external_css_urls,
+    neutralize_external_dynamic_imports,
+)
 
 LIKEC4_VERSION = "1.61.1"
 # 冷启动 npx 下载加上中等模型的 validate/build。单次调用超过这个时间就当成门禁失败。
@@ -128,7 +132,9 @@ def compile_single_file(
             report["stage"] = "build"
             raise Likec4GateError("likec4 build 未通过硬门禁（退出码或 stderr 诊断）", report)
         html_path = _find_html(build_dir)
-        cleaned = neutralize_external_css_urls(html_path.read_text(encoding="utf-8"))
+        cleaned = neutralize_external_dynamic_imports(
+            neutralize_external_css_urls(html_path.read_text(encoding="utf-8"))
+        )
         offline_hits = audit_offline_html(cleaned)
         if offline_hits:
             raise Likec4GateError(

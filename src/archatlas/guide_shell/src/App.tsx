@@ -18,12 +18,12 @@ import {
   EVIDENCE_TONES,
   auditViewId,
   crumbsFor,
-  defaultViewId,
   evidenceTone,
   findDiagramNodeId,
   findManifestNodeId,
   layerLabel,
   readHash,
+  resolveViewId,
   type Evidence,
   type GuideEdge,
   type GuideManifest,
@@ -55,7 +55,7 @@ const EVIDENCE_GLOSS: Record<string, string> = {
 export function App() {
   const views = manifest.views ?? [];
   const nodes = manifest.nodes ?? {};
-  const initial = readHash() || defaultViewId(views);
+  const initial = resolveViewId(views, readHash());
   const [viewId, setViewId] = useState(initial);
   const [nav, setNav] = useState<{ items: string[]; at: number }>({ items: [initial], at: 0 });
   const [mode, setMode] = useState<"human" | "audit">("human");
@@ -82,8 +82,7 @@ export function App() {
 
   useEffect(() => {
     const onHash = () => {
-      const next = readHash();
-      if (next) openView(next);
+      openView(resolveViewId(views, readHash()));
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -251,7 +250,11 @@ export function App() {
               工程体检
             </button>
           </div>
-          <button type="button" className="pill" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
+          <button
+            type="button"
+            className="pill"
+            onClick={() => setTheme(theme === "light" ? "dark" : "light")}
+          >
             {theme === "light" ? "深色" : "浅色"}
           </button>
           <button type="button" className="pill" onClick={() => setPanelOpen((open) => !open)}>
@@ -387,7 +390,9 @@ function HumanPanel({
         <div className="badges">
           <span className={budget?.passed === false ? "badge warn" : "badge"}>{count} 个节点</span>
           {typeof budget?.actualEdges === "number" ? (
-            <span className={budget?.passed === false ? "badge warn" : "badge"}>{budget.actualEdges} 条边</span>
+            <span className={budget?.passed === false ? "badge warn" : "badge"}>
+              {budget.actualEdges} 条边
+            </span>
           ) : null}
           <EvidenceBadge evidence={view.narrationEvidence} />
           {budget?.passed === false ? <span className="badge warn">超过密度上限</span> : null}
@@ -449,7 +454,9 @@ function HumanPanel({
                     </span>
                     <EvidenceBadge evidence={edge.evidence} />
                   </span>
-                  <span className="card-body">{edge.kind ? `关系类型 ${edge.kind}` : "没有写关系类型。"}</span>
+                  <span className="card-body">
+                    {edge.kind ? `关系类型 ${edge.kind}` : "没有写关系类型。"}
+                  </span>
                 </span>
               </li>
             ))}

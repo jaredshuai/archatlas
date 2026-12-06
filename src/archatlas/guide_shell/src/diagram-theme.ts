@@ -6,7 +6,13 @@
  * 也不用实验性的 `CustomizationProvider`。证据只决定色条和线色，底色统一成图纸白。
  */
 import type { DiagramApi, OnInitialized } from "likec4/react";
-import { EVIDENCE_META, evidenceTone, findDiagramNodeId, type GuideEdge, type GuideNode } from "./guide-model";
+import {
+  EVIDENCE_META,
+  evidenceTone,
+  findDiagramNodeId,
+  type GuideEdge,
+  type GuideNode,
+} from "./guide-model";
 
 export type DiagramHandle = Parameters<OnInitialized>[0];
 

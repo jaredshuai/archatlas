@@ -11,7 +11,11 @@ from pathlib import Path
 import pytest
 
 from archatlas.likec4_gate.false_green import scan_likec4_streams
-from archatlas.likec4_gate.offline import audit_offline_html, neutralize_external_css_urls
+from archatlas.likec4_gate.offline import (
+    audit_offline_html,
+    neutralize_external_css_urls,
+    neutralize_external_dynamic_imports,
+)
 from archatlas.map_viewer.generate import generate
 from archatlas.map_viewer.likec4_render import Likec4GateError, compile_single_file, run_subprocess
 
@@ -97,6 +101,27 @@ def test_dynamic_https_import_inside_inline_script_is_an_offline_hit():
     assert any(hit.kind == "dynamic-import-http" for hit in audit_offline_html(ticked))
 
 
+MERMAID_HTML = """<!DOCTYPE html><html><body><script>
+const load = import("https://cdn.jsdelivr.net/npm/mermaid@11.4.0/dist/mermaid.esm.min.mjs");
+const other = import('https://cdn.jsdelivr.net/npm/mermaid@11.4.0/dist/mermaid.esm.min.mjs');
+</script></body></html>"""
+
+
+def test_mermaid_cdn_import_is_rewritten_before_audit_and_other_imports_stay_blocked():
+    hits = audit_offline_html(MERMAID_HTML)
+    assert any(hit.kind == "dynamic-import-http" for hit in hits)
+
+    cleaned = neutralize_external_dynamic_imports(MERMAID_HTML)
+    assert "cdn.jsdelivr.net/npm/mermaid@" not in cleaned
+    assert "离线未打包 mermaid" in cleaned or "%E7%A6%BB%E7%BA%BF%E6%9C%AA%E6%89%93%E5%8C%85%20mermaid" in cleaned
+    assert audit_offline_html(cleaned) == ()
+
+    unknown = '<html><script>import("https://cdn.example/mod.js")</script></html>'
+    kept = neutralize_external_dynamic_imports(unknown)
+    assert "https://cdn.example/mod.js" in kept
+    assert any(hit.kind == "dynamic-import-http" for hit in audit_offline_html(kept))
+
+
 def test_relative_dynamic_import_is_not_an_offline_hit():
     html = '<html><body><script>const mod = import("./local.js");</script></body></html>'
 
@@ -161,6 +186,30 @@ def test_compile_strips_font_urls_before_writing(tmp_path: Path):
 
     out = tmp_path / "nested" / "map.html"
     report = compile_single_file(MODEL, out, runner=runner, invocation=["likec4"])
+
+    assert report["ok"] is True
+    text = out.read_text(encoding="utf-8")
+    assert "cdn.jsdelivr.net" not in text
+    assert audit_offline_html(text) == ()
+
+
+def test_compile_rewrites_mermaid_import_before_the_offline_audit(tmp_path: Path):
+    bundled = FONT_HTML.replace(
+        "<body>",
+        '<body><script>import("https://cdn.jsdelivr.net/npm/mermaid@11.4.0/dist/mermaid.esm.min.mjs")</script>',
+        1,
+    )
+
+    def runner(argv: list[str], cwd: Path) -> _Finished:
+        if "build" in argv:
+            out_dir = Path(argv[argv.index("-o") + 1])
+            out_dir.mkdir(parents=True, exist_ok=True)
+            (out_dir / "index.html").write_text(bundled, encoding="utf-8")
+            return _Finished(0, "", CHUNK_WARNING)
+        return _Finished(0, CLEAN_JSON, "✅ Valid (1 files)\n")
+
+    out = tmp_path / "map.html"
+    report = compile_single_file(MODEL, out, runner=runner, invocation=["npx", "-y", "likec4@1.61.1"])
 
     assert report["ok"] is True
     text = out.read_text(encoding="utf-8")

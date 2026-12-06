@@ -2,7 +2,7 @@
 
 `archatlas init --layered` 写出两份一起看的候选文件：
 
-- `.c4`：LikeC4 模型。跨模块边仍是源码里的 import，所以 `archatlas check` 应当零漂移。
+- `.c4`：LikeC4 模型。跨模块边仍是源码里的 import，所以 `archatlas check` 应当零漂移。`specification` 里 application 用 `size xl` / `textSize lg`，module 用 `size lg` / `textSize lg`，subpackage 用 `size md` / `textSize md`。大屏小窗口会把整张总览缩进视口，图内字号靠这几项拉开。
 - `guide-manifest.json`：给下一刀导览壳读的只读数据。schemaVersion 是 `archatlas.guide/0.2`。
 
 人话句子一律是 `inferred`。这个生成器没有写入 `confirmed` 的路径。目录和 import 路径另外标 `sourceEvidence: observed`，避免「文件在这里」被说成「职责已经确认」。

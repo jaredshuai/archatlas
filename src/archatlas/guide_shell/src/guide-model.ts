@@ -66,13 +66,14 @@ export type EvidenceTone = (typeof EVIDENCE_TONES)[number] | "unknown";
 /** LikeC4 1.61.1 内置调色板名，用来把证据层映射到画布颜色。 */
 export type Likec4Color = "blue" | "indigo" | "amber" | "green" | "gray";
 
-export const EVIDENCE_META: Record<EvidenceTone, { term: string; glyph: string; likec4Color: Likec4Color }> = {
-  observed: { term: "observed", glyph: "●", likec4Color: "blue" },
-  declared: { term: "declared", glyph: "◆", likec4Color: "indigo" },
-  inferred: { term: "inferred", glyph: "◌", likec4Color: "amber" },
-  confirmed: { term: "confirmed", glyph: "✓", likec4Color: "green" },
-  unknown: { term: "unknown", glyph: "?", likec4Color: "gray" },
-};
+export const EVIDENCE_META: Record<EvidenceTone, { term: string; glyph: string; likec4Color: Likec4Color }> =
+  {
+    observed: { term: "observed", glyph: "●", likec4Color: "blue" },
+    declared: { term: "declared", glyph: "◆", likec4Color: "indigo" },
+    inferred: { term: "inferred", glyph: "◌", likec4Color: "amber" },
+    confirmed: { term: "confirmed", glyph: "✓", likec4Color: "green" },
+    unknown: { term: "unknown", glyph: "?", likec4Color: "gray" },
+  };
 
 /**
  * 把 manifest 里的证据字符串收敛到四层之一。认不出来的值按 unknown 处理，
@@ -98,11 +99,24 @@ export function defaultViewId(views: GuideView[]): string {
 
 /**
  * 读 location.hash。``#/overview`` 和 ``#overview`` 都接受，空 hash 返回空字符串。
+ * 坏的百分号编码会让 ``decodeURIComponent`` 抛 ``URIError``，这里吞掉并当作没有 hash。
  */
 export function readHash(): string {
   const raw = window.location.hash.replace(/^#/, "").replace(/^\//, "");
-  const id = decodeURIComponent(raw.split(/[?#]/)[0] ?? "").trim();
-  return id;
+  const piece = raw.split(/[?#]/)[0] ?? "";
+  try {
+    return decodeURIComponent(piece).trim();
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * hash 里的视图 id 必须出现在清单中。空 hash、坏 hash 和未知 id 都回到默认总览。
+ */
+export function resolveViewId(views: GuideView[], requested: string): string {
+  if (requested && views.some((view) => view.id === requested)) return requested;
+  return defaultViewId(views);
 }
 
 /**
@@ -135,7 +149,9 @@ export function groupViews(views: GuideView[]): Array<{ layer: string; label: st
     else buckets.set(layer, [view]);
   }
   const ordered = LAYER_ORDER.filter((layer) => buckets.has(layer));
-  const rest = [...buckets.keys()].filter((layer) => !LAYER_ORDER.includes(layer as (typeof LAYER_ORDER)[number]));
+  const rest = [...buckets.keys()].filter(
+    (layer) => !LAYER_ORDER.includes(layer as (typeof LAYER_ORDER)[number]),
+  );
   return [...ordered, ...rest].map((layer) => ({
     layer,
     label: layerLabel(layer),
