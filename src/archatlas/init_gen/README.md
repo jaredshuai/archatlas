@@ -20,7 +20,7 @@ uv run pytest tests/test_init_generator.py -v
 
 统一 CLI（`archatlas init`）在 PR #10 合入后接入；本 Spike 已按同名子命令的参数设计，接入时只需转发。
 
-退出码：`0` 生成完成；`1` 参数错误、`--repo` 不存在、`--out` 已存在且未传 `--force`、写入失败。
+退出码：`0` 生成完成；`1` 参数错误、`--repo` 不存在、`--out` 或 guide 已存在且未传 `--force`、写入失败、分层谓词门禁失败，或 L1 视图超过 8 节点 / 8 边。L0 超预算仍写出文件，并在 stderr 打出 `needs_confirmation`。
 
 | 参数 | 说明 |
 |---|---|
@@ -29,6 +29,8 @@ uv run pytest tests/test_init_generator.py -v
 | `--report` | 可选：伴随的 `candidate.json` 候选清单 |
 | `--force` | 显式允许覆盖 `--out` |
 | `--app-name` | LikeC4 中 `application` 元素名，默认 `application` |
+| `--layered` | 生成 L0/L1/L2 三层控密视图，并在 `--out` 同目录写出 `guide-manifest.json` |
+| `--guide` | `guide-manifest.json` 的路径；只能和 `--layered` 一起用 |
 
 ## 2. 证据分层：输出的是什么
 

@@ -49,11 +49,19 @@ def build_parser() -> argparse.ArgumentParser:
     init.add_argument("--report", help="可选：输出伴随的 candidate.json 候选清单")
     init.add_argument("--force", action="store_true", help="允许覆盖已存在的 --out 文件")
     init.add_argument("--app-name", default="application", help="LikeC4 中 application 元素的名称")
+    init.add_argument("--layered", action="store_true", help="生成三层控密 .c4，并写出 guide-manifest.json")
+    init.add_argument("--guide", help="guide-manifest.json 路径；只能与 --layered 同用，默认为 --out 同目录")
 
     map_ = subcommands.add_parser("map", help="生成离线单文件 2D 交互活地图")
     map_.add_argument("--repo", required=True, help="源码根目录")
     map_.add_argument("--model", required=True, help="LikeC4 模型文件（.c4）")
     map_.add_argument("--out", required=True, help="输出 HTML 路径")
+    map_.add_argument(
+        "--renderer",
+        choices=("auto", "likec4", "legacy"),
+        default="legacy",
+        help="legacy 是 v0.1 离线 HTML；likec4 调用官方 1.61.1；auto 在缺少 CLI 时回退 legacy",
+    )
 
     migrate = subcommands.add_parser("migrate", help="对比两个 git 提交，推导重构身份迁移提案")
     migrate.add_argument("--repo", required=True, help="git 仓库路径")
@@ -99,11 +107,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             argv_.append("--force")
         if args.app_name:
             argv_ += ["--app-name", args.app_name]
+        if args.layered:
+            argv_.append("--layered")
+        if args.guide:
+            argv_ += ["--guide", args.guide]
         return init_main(argv_)
     if args.command == "map":
         from archatlas.map_viewer.cli import main as map_main
 
-        return map_main(["--repo", args.repo, "--model", args.model, "--out", args.out])
+        return map_main(
+            ["--repo", args.repo, "--model", args.model, "--out", args.out, "--renderer", args.renderer]
+        )
     if args.command == "migrate":
         from archatlas.identity.cli import main as migrate_main
 

@@ -110,7 +110,7 @@ cp templates/hooks/pre-push-drift-check.sh .git/hooks/pre-push && chmod +x .git/
 uv run archatlas map --repo . --model arch/model.c4 --out archatlas-map.html
 ```
 
-单文件、零外链、双击即开。总图看拓扑，点模块下钻内部结构，点连线看 `Declared` / `Observed` 双层证据，漂移边红色高亮。
+单文件、零外链、双击即开。总图看拓扑，点模块下钻内部结构，点连线看 `Declared` / `Observed` 双层证据，漂移边红色高亮。默认 `--renderer legacy`，不依赖 Node。本机有官方 LikeC4 1.61.1 时可以用 `--renderer likec4`；它会拒绝 stderr 假绿，并清掉字体 CSS 里的外链。冷启动若要三层控密草稿，给 `init` 加上 `--layered`，同目录会多一份 [guide-manifest.json 契约](../src/archatlas/guide/README.md)。
 
 ## 日常：三个习惯
 

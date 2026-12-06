@@ -40,9 +40,13 @@ uv run archatlas check --repo examples/mini-shop --model examples/mini-shop/arch
 
 # 2. 冷启动：从源码 import 事实生成 candidate 草稿（默认不覆盖已有 .c4）
 uv run archatlas init --repo examples/mini-shop --out examples/mini-shop/arch/model.c4 --report candidate.json
+#    三层控密草稿另加 --layered，会在同目录写出 guide-manifest.json（人话一律 inferred）
+uv run archatlas init --repo examples/mini-shop --out examples/mini-shop/arch/model.c4 --layered --force
 
 # 3. 生成离线单文件 2D 活地图（双击即可打开）
+#    --renderer 默认 legacy（v0.1，零 Node）；likec4 调用官方 1.61.1；auto 缺少 CLI 时回退 legacy
 uv run archatlas map --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/map.html
+uv run archatlas map --repo examples/mini-shop --model examples/mini-shop/arch/model.c4 --out dist/map.html --renderer likec4
 
 # 4. 重构后的身份迁移提案（带证据、需人工确认）
 uv run archatlas migrate --repo . --base <base-ref> --head <head-ref>
@@ -68,7 +72,7 @@ uv run archatlas benchmark
 
 | 路径 | 内容 |
 |---|---|
-| [src/archatlas/](src/archatlas/) | 统一包：`drift_checker`（对账）、`map_viewer`（活地图）、`atlas_mcp`（MCP）、`identity`（身份迁移）、`benchmark`（A/B 评测）与 [cli.py](src/archatlas/cli.py) |
+| [src/archatlas/](src/archatlas/) | 统一包：`drift_checker`（对账）、`map_viewer`（活地图）、`guide`（导览契约）、`likec4_gate`（编译门禁）、`atlas_mcp`（MCP）、`identity`（身份迁移）、`benchmark`（A/B 评测）与 [cli.py](src/archatlas/cli.py) |
 | `spikes/` | 向后兼容层：`from spikes.X import ...` 与 `python -m spikes.X` 仍可用，新代码请用 `archatlas.*` |
 | [GLOSSARY.md](GLOSSARY.md) | 域术语表：证据四层、合法不确定态、核心图模型概念 |
 | [docs/VISION.md](docs/VISION.md) | 产品愿景、问题背景、核心用户故事、路线对比与 Go/No-Go 验收问题 |
@@ -84,7 +88,9 @@ uv run archatlas benchmark
 | [AGENTS.md](AGENTS.md) | Agent 工作入口与工程纪律指针 |
 | [CODING_STANDARDS.md](CODING_STANDARDS.md) / [RELEASE.md](RELEASE.md) | 编码规范 / 提交与发版纪律 |
 | [scripts/](scripts/) | 本地工具：变更日志生成与检查、报告分层结构检查、公开仓脱敏守卫 |
-| [src/archatlas/init_gen/](src/archatlas/init_gen/) | 冷启动：从源码 import 事实生成 `candidate` LikeC4 草稿（需人工确认） |
+| [src/archatlas/init_gen/](src/archatlas/init_gen/) | 冷启动：从源码 import 事实生成 `candidate` LikeC4 草稿（需人工确认）；`--layered` 同时写出三层视图和 `guide-manifest.json` |
+| [src/archatlas/guide/](src/archatlas/guide/) | 导览契约 `archatlas.guide/0.2`：视图密度、强连通环、高扇入和漂移摘要 |
+| [src/archatlas/likec4_gate/](src/archatlas/likec4_gate/) | LikeC4 1.61.1 硬门禁：stderr 假绿，以及单文件 HTML 的 `url(http` 外链 |
 | [spikes/init_gen/](spikes/init_gen/) | `archatlas init` 的向后兼容入口；实现不在此复制 |
 
 
